@@ -2230,6 +2230,8 @@ impl LaunchContext {
         }
 
         command.arg("com.moulberry.pandora.LaunchWrapper");
+        // Passed as a dummy argument so Discord's game detection identifies javaw.exe as Minecraft
+        command.arg("net.minecraft.client.main.Main");
 
         if let Some(path) = std::env::var_os("PATH") {
             let new_paths = std::env::split_paths(&path)

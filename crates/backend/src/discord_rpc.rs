@@ -27,9 +27,9 @@ use std::{
 use serde_json::{json, Value};
 
 // ── Minecraft's official Discord application-id ──────────────────────────────
-// This is the same application-id used by the official Minecraft launcher,
-// so Discord will show the Minecraft game icon and "Playing Minecraft" text.
-const MINECRAFT_APP_ID: u64 = 1151703756467347556;
+// This is the registered application-id used by Discord to detect and display Minecraft,
+// so Discord will show the original Minecraft game icon and "Playing Minecraft" text.
+const MINECRAFT_APP_ID: u64 = 1402418491272986635;
 
 // ── Wire helpers ──────────────────────────────────────────────────────────────
 
@@ -210,11 +210,14 @@ impl DiscordRpc {
     ///
     /// * `instance_name` — instance name shown as the detail line
     /// * `mc_version`    — Minecraft version shown as the state line
-    pub fn set_activity(&self, instance_name: &str, mc_version: &str) {
+    /// * `game_pid`      — PID of the game process (javaw.exe), not the launcher
+    pub fn set_activity(&self, instance_name: &str, mc_version: &str, game_pid: u32) {
         let start_ts = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
+
+        let pid = if game_pid > 0 { game_pid } else { std::process::id() };
 
         // Build the SET_ACTIVITY command payload.
         // We mirror what the official Minecraft launcher sends so Discord
@@ -222,7 +225,7 @@ impl DiscordRpc {
         let payload = json!({
             "cmd": "SET_ACTIVITY",
             "args": {
-                "pid": std::process::id(),
+                "pid": pid,
                 "activity": {
                     "details": format!("Playing {}", instance_name),
                     "state": format!("Minecraft {}", mc_version),
@@ -309,14 +312,14 @@ impl Default for DiscordRpcManager {
 
 impl DiscordRpcManager {
     /// Call this when a Minecraft instance starts.
-    pub fn on_game_started(&self, instance_name: &str, mc_version: &str) {
+    pub fn on_game_started(&self, instance_name: &str, mc_version: &str, game_pid: u32) {
         let mut guard = self.connection.lock().unwrap();
         // Try to (re-)connect if we don't have a live connection
         if guard.is_none() {
             *guard = DiscordRpc::connect();
         }
         if let Some(rpc) = guard.as_ref() {
-            rpc.set_activity(instance_name, mc_version);
+            rpc.set_activity(instance_name, mc_version, game_pid);
         }
     }
 

@@ -2031,6 +2031,9 @@ impl BackendState {
                 child.stdin.take();
                 child.stdout.take();
 
+                // Capture PID before moving child.process into instance.processes
+                let game_pid = child.process.id();
+
                 if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
                     instance.processes.push(child.process);
                     instance.update_session();
@@ -2038,7 +2041,7 @@ impl BackendState {
                 }
 
                 // Update Discord Rich Presence so "Playing Minecraft" shows up.
-                self.discord_rpc.on_game_started(&instance_name, &mc_version);
+                self.discord_rpc.on_game_started(&instance_name, &mc_version, game_pid);
             },
             Err(ref err) => {
                 log::error!("Failed to launch due to error: {:?}", &err);

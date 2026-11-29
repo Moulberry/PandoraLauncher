@@ -139,6 +139,9 @@ impl Processor {
             MessageToFrontend::InstanceContentUpdated { id, content_folder, content } => {
                 InstanceEntries::set_content(&self.data.instances, id, content_folder, content, cx);
             },
+            MessageToFrontend::ModProfilesUpdated { id, profiles } => {
+                InstanceEntries::set_mod_profiles(&self.data.instances, id, profiles, cx);
+            },
             MessageToFrontend::AddNotification { .. } => {
                 self.with_main_window(message, cx, |_, message, window, cx| {
                     let MessageToFrontend::AddNotification { notification_type, message } = message else {

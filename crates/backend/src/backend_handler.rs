@@ -1923,6 +1923,22 @@ impl BackendState {
                     self.send.send(instance.create_modify_message());
                 }
             }
+            // ── Mod profiles ─────────────────────────────────────────────────
+            MessageToBackend::RequestLoadModProfiles { id } => {
+                self.handle_request_load_mod_profiles(id);
+            },
+            MessageToBackend::CreateModProfile { id, name, disabled_mods } => {
+                self.handle_create_mod_profile(id, name, disabled_mods);
+            },
+            MessageToBackend::DeleteModProfile { id, profile_id } => {
+                self.handle_delete_mod_profile(id, profile_id);
+            },
+            MessageToBackend::RenameModProfile { id, profile_id, name } => {
+                self.handle_rename_mod_profile(id, profile_id, name);
+            },
+            MessageToBackend::ActivateModProfile { id, profile_id } => {
+                self.handle_activate_mod_profile(id, profile_id);
+            },
         }
     }
 
@@ -1935,7 +1951,7 @@ impl BackendState {
     ) {
         let keepalive = KeepAlive::new();
 
-        let (dot_minecraft, mut configuration) = if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
+        let (dot_minecraft, mut configuration, instance_name, mc_version) = if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
             if let Some(launch_keepalive) = &instance.launch_keepalive && launch_keepalive.is_alive() {
                 modal_action.set_finished_with_error("Can't launch instance, already launching".into());
                 return;
@@ -1948,7 +1964,9 @@ impl BackendState {
             });
             self.send.send(instance.create_modify_message());
 
-            (instance.dot_minecraft_path.clone(), instance.configuration.get().clone())
+            let conf = instance.configuration.get().clone();
+            let mc_ver = conf.minecraft_version.to_string();
+            (instance.dot_minecraft_path.clone(), conf, instance.name.to_string(), mc_ver)
         } else {
             self.send.send_error("Can't launch instance, unknown id");
             modal_action.set_finished_with_error("Can't launch instance, unknown id".into());
@@ -2018,6 +2036,9 @@ impl BackendState {
                     instance.update_session();
                     self.quit_coordinator.set_can_quit(false);
                 }
+
+                // Update Discord Rich Presence so "Playing Minecraft" shows up.
+                self.discord_rpc.on_game_started(&instance_name, &mc_version);
             },
             Err(ref err) => {
                 log::error!("Failed to launch due to error: {:?}", &err);

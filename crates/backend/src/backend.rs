@@ -188,6 +188,7 @@ pub fn start(runtime: tokio::runtime::Runtime, launcher_dir: PathBuf, send: Fron
         should_quit: AtomicBool::new(false),
         content_install_semaphore: Semaphore::new(8),
         manual_curseforge_downloads: ManualCurseforgeDownloadSession::default(),
+        discord_rpc: crate::discord_rpc::DiscordRpcManager::default(),
     };
 
     log::debug!("Doing initial backend load");
@@ -250,6 +251,7 @@ pub struct BackendState {
     pub should_quit: AtomicBool,
     pub content_install_semaphore: Semaphore,
     pub manual_curseforge_downloads: ManualCurseforgeDownloadSession,
+    pub discord_rpc: crate::discord_rpc::DiscordRpcManager,
 }
 
 pub struct CachedMinecraftProfile {
@@ -571,6 +573,11 @@ impl BackendState {
         }
 
         self.quit_coordinator.set_can_quit(!any_process_alive);
+
+        // Clear Discord Rich Presence when no games are running.
+        if !any_process_alive {
+            self.discord_rpc.on_all_games_stopped();
+        }
     }
 
     pub async fn update_http_clients(&self) {

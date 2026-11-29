@@ -18,6 +18,7 @@ pub mod loader;
 pub mod maven;
 pub mod minecraft_profile;
 pub mod modification;
+pub mod mod_profiles;
 pub mod modrinth;
 pub mod mrpack;
 pub mod pandora_update;

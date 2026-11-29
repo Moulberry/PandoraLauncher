@@ -25,6 +25,7 @@ pub struct InstanceContentSubpage {
     content_list: Entity<ListState<ContentListDelegate>>,
     updating: Arc<Mutex<FxHashSet<u64>>>,
     content: Entity<Option<Arc<[InstanceContentSummary]>>>,
+    mod_profiles: Entity<Option<schema::mod_profiles::ModProfiles>>,
     sort_dropdown: Entity<SelectState<NamedDropdown<InstanceContentSortKey>>>,
 
     needs_update_check: bool,
@@ -149,6 +150,11 @@ impl InstanceContentSubpage {
 
         let content_folder = content_type.content_folder();
         let content = instance.content[content_folder].clone();
+        let mod_profiles = instance.mod_profiles.clone();
+
+        if matches!(content_type, ContentType::Mods) {
+            backend_handle.send(bridge::message::MessageToBackend::RequestLoadModProfiles { id: instance_id });
+        }
 
         let config = InterfaceConfig::get(cx);
         let mut sort_key = content_type.sort_key(config);
@@ -199,6 +205,10 @@ impl InstanceContentSubpage {
             cx.notify();
         }).detach();
 
+        cx.observe(&mod_profiles, |_, _, cx| {
+            cx.notify();
+        }).detach();
+
         cx.subscribe(&sort_dropdown, |this, _, event: &SelectEvent<NamedDropdown<InstanceContentSortKey>>, cx| {
             let SelectEvent::Confirm(Some(sort_key)) = event else {
                 return;
@@ -237,6 +247,7 @@ impl InstanceContentSubpage {
             content_list,
             updating,
             content,
+            mod_profiles,
             sort_dropdown,
             needs_update_check,
             update_count,
@@ -293,12 +304,123 @@ impl Render for InstanceContentSubpage {
 
         self.content_states.observe(self.content_type.content_folder());
 
+        let active_profile_name = if matches!(self.content_type, ContentType::Mods) {
+            self.mod_profiles.read(cx).as_ref().and_then(|p| p.active()).map(|p| p.name.clone())
+        } else {
+            None
+        };
+
+        let profile_label = match &active_profile_name {
+            Some(name) => format!("Profile: {}", name),
+            None => "Profile: None".to_string(),
+        };
+
+        let profiles_data = if matches!(self.content_type, ContentType::Mods) {
+            self.mod_profiles.read(cx).clone()
+        } else {
+            None
+        };
+
         let self_entity = cx.entity();
         let header = h_flex()
             .gap_3()
             .mb_1()
             .ml_1()
             .child(div().text_lg().child(self.content_type.title()))
+            .when(matches!(self.content_type, ContentType::Mods), |this| {
+                let backend_handle = self.backend_handle.clone();
+                let instance_id = self.instance;
+                let content_opt = self.content.read(cx).clone();
+                let profiles_opt = profiles_data.clone();
+
+                this.child(
+                    DropdownButton::new("mod_profiles_dropdown")
+                        .small()
+                        .button(
+                            Button::new("profile_btn")
+                                .compact()
+                                .label(SharedString::from(profile_label))
+                        )
+                        .dropdown_menu(move |menu, _window, _| {
+                            let mut m = menu;
+                            if let Some(ref profiles) = profiles_opt {
+                                // Option to clear/deactivate active profile
+                                let bh = backend_handle.clone();
+                                let none_item = PopupMenuItem::new("No Profile (All)")
+                                    .on_click(move |_, _, _| {
+                                        bh.send(bridge::message::MessageToBackend::ActivateModProfile {
+                                            id: instance_id,
+                                            profile_id: None,
+                                        });
+                                    });
+                                m = m.item(none_item);
+
+                                for prof in &profiles.profiles {
+                                    let pid = prof.id;
+                                    let bh = backend_handle.clone();
+                                    let item_label = if profiles.active_profile == Some(pid) {
+                                        format!("* {}", prof.name)
+                                    } else {
+                                        prof.name.to_string()
+                                    };
+                                    let p_item = PopupMenuItem::new(SharedString::from(item_label))
+                                        .on_click(move |_, _, _| {
+                                            bh.send(bridge::message::MessageToBackend::ActivateModProfile {
+                                                id: instance_id,
+                                                profile_id: Some(pid),
+                                            });
+                                        });
+                                    m = m.item(p_item);
+                                }
+                            }
+
+                            // Action: Save current mods state as a new profile
+                            let bh_save = backend_handle.clone();
+                            let content_clone = content_opt.clone();
+                            let profiles_for_save = profiles_opt.clone();
+                            let save_item = PopupMenuItem::new("+ Save current as profile")
+                                .on_click(move |_, _, _| {
+                                    let mut disabled = std::collections::BTreeSet::new();
+                                    if let Some(ref mods) = content_clone {
+                                        for m in mods.iter() {
+                                            if !m.enabled {
+                                                let stem = m.path.file_name()
+                                                    .and_then(|n| n.to_str())
+                                                    .map(|s| s.strip_suffix(".disabled").unwrap_or(s))
+                                                    .unwrap_or("");
+                                                if !stem.is_empty() {
+                                                    disabled.insert(Arc::from(stem));
+                                                }
+                                            }
+                                        }
+                                    }
+                                    let count = profiles_for_save.as_ref().map(|p| p.profiles.len() + 1).unwrap_or(1);
+                                    let name: Arc<str> = Arc::from(format!("Profile {}", count));
+                                    bh_save.send(bridge::message::MessageToBackend::CreateModProfile {
+                                        id: instance_id,
+                                        name,
+                                        disabled_mods: disabled,
+                                    });
+                                });
+                            m = m.item(save_item);
+
+                            // Action: Delete active profile if any
+                            if let Some(active_id) = profiles_opt.as_ref().and_then(|p| p.active_profile) {
+                                let bh_del = backend_handle.clone();
+                                let del_item = PopupMenuItem::new("- Delete current profile")
+                                    .on_click(move |_, _, _| {
+                                        bh_del.send(bridge::message::MessageToBackend::DeleteModProfile {
+                                            id: instance_id,
+                                            profile_id: active_id,
+                                        });
+                                    });
+                                m = m.item(del_item);
+                            }
+
+                            m
+                        })
+                )
+            })
             .child(Button::new("update_check").label(t::instance::content::update::check::label(false)).success().compact().small().on_click({
                 let backend_handle = self.backend_handle.clone();
                 let instance_id = self.instance;

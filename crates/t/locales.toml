@@ -4330,6 +4330,7 @@ fr = "Langue"
 it = "Lingua"
 [settings.general.general.language_desc]
 en = "Pandora Launcher interface language"
+tr = "Pandora Launcher arayüz dili"
 ru = "Язык интерфейса Pandora Launcher"
 [settings.general.general.language.system]
 en = "System language"
@@ -4557,49 +4558,71 @@ ru = "Закрывать все остальные окна при закрыт�
 hu = "Minden másik ablak bezárása a fő Pandora Launcher ablak bezárásakor"
 [settings.appearance.sidebar]
 en = "Sidebar"
+tr = "Kenar Paneli"
 [settings.appearance.sidebar.show_sidebar_icons]
 en = "Show sidebar icons"
+tr = "Kenar paneli simgelerini göster"
 [settings.appearance.sidebar.show_sidebar_icons_desc]
 en = "Show icons on the sidebar next to the text"
+tr = "Kenar panelindeki metinlerin yanında simgeleri göster"
 [settings.appearance.sidebar.show_quickplay_page]
 en = "Show quickplay page"
+tr = "Hızlı Oyna sayfasını göster"
 [settings.appearance.sidebar.show_quickplay_page_desc]
 en = "Show the quickplay page in the sidebar"
+tr = "Kenar panelinde Hızlı Oyna sayfasını göster"
 
 [settings.java]
 en = "Java"
+tr = "Java"
 [settings.java.defaults]
 en = "Launch Defaults"
+tr = "Varsayılan Başlatma Ayarları"
 [settings.java.defaults.enable_memory]
 en = "Default Memory"
+tr = "Varsayılan Bellek"
 [settings.java.defaults.enable_memory_desc]
 en = "Default memory limits for instances"
+tr = "Profiller için varsayılan bellek sınırları"
 [settings.java.defaults.memory_min]
 en = "Minimum Memory"
+tr = "Asgari Bellek"
 [settings.java.defaults.memory_min_desc]
 en = "Default minimum memory in MiB"
+tr = "MiB cinsinden varsayılan minimum bellek miktarı"
 [settings.java.defaults.memory_max]
 en = "Maximum Memory"
+tr = "Azami Bellek"
 [settings.java.defaults.memory_max_desc]
 en = "Default maximum memory in MiB"
+tr = "MiB cinsinden varsayılan azami bellek miktarı"
 [settings.java.defaults.enable_jvm_flags]
 en = "Default JVM Flags"
+tr = "Varsayılan JVM Seçenekleri"
 [settings.java.defaults.enable_jvm_flags_desc]
 en = "Apply default JVM flags to instances"
+tr = "Profillere varsayılan JVM seçeneklerini uygula"
 [settings.java.defaults.jvm_flags]
 en = "JVM Flags"
+tr = "JVM Seçenekleri"
 [settings.java.defaults.jvm_flags_desc]
 en = "Default JVM flags to apply to every instance"
+tr = "Her profile uygulanacak varsayılan JVM seçenekleri"
 [settings.java.defaults.enable_jvm_binary]
 en = "Default JVM Binary"
+tr = "Varsayılan JVM Çalıştırılabilir Dosyası"
 [settings.java.defaults.enable_jvm_binary_desc]
 en = "Default JVM binary for instances"
+tr = "Profiller için varsayılan JVM çalıştırılabilir dosyası"
 [settings.java.defaults.jvm_binary]
 en = "JVM Binary"
+tr = "JVM Çalıştırılabilir Dosyası"
 [settings.java.defaults.jvm_binary_desc]
 en = "Path to the default Java executable"
+tr = "Varsayılan Java çalıştırılabilir dosyasının yolu"
 [settings.java.defaults.select_jvm_binary]
 en = "Select JVM Binary"
+tr = "JVM Çalıştırılabilir Dosyasını Seç"
 
 [settings.network]
 en = "Network"
@@ -4723,6 +4746,7 @@ ru = "Пароль прокси (при включённой аутентифи�
 hu = "Proxy jelszó (ha bevan kapcsolva a hitelesítés)"
 [settings.network.launcher_proxy.password_hidden]
 en = "(hidden)"
+tr = "(gizli)"
 ru = "(скрыт)"
 
 [skins.title]

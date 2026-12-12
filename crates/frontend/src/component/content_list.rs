@@ -3,7 +3,7 @@ use std::{hash::{DefaultHasher, Hash, Hasher}, sync::{
 }};
 
 use bridge::{
-    handle::BackendHandle, instance::{ContentSummary, ContentType, InstanceContentID, InstanceContentSummary, InstanceID, UNKNOWN_CONTENT_SUMMARY}, message::MessageToBackend, modal_action::ModalAction
+    handle::BackendHandle, instance::{ContentSummary, ContentType, InstanceContentID, InstanceContentSummary, InstanceID, ModpackFilePath, UNKNOWN_CONTENT_SUMMARY}, message::MessageToBackend, modal_action::ModalAction
 };
 use gpui::{prelude::*, *};
 use gpui_component::{
@@ -596,7 +596,11 @@ impl ContentListDelegate {
 
             if let Some(files) = files {
                 for file in files.iter() {
-                    if let Some(path) = file.path() && !path.starts_with("mods") && !path.starts_with("resourcepacks") {
+                    if let ModpackFilePath::Path(path) = &file.path
+                        && !path.starts_with("mods")
+                        && !path.starts_with("resourcepacks")
+                        && !path.starts_with("shaderpacks")
+                    {
                         continue;
                     }
 

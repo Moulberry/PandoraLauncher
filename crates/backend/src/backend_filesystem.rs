@@ -1,6 +1,6 @@
 use std::{ffi::OsStr, path::Path, sync::Arc};
 
-use bridge::{instance::{ContentFolder, InstanceID}, message::MessageToFrontend};
+use bridge::{instance::{ContentFolder, InstanceID}, message::MessageToFrontend, safe_path::SafePath};
 use notify::{
     EventKind,
     event::{DataChange, ModifyKind, RenameMode},
@@ -219,9 +219,12 @@ impl BackendState {
                 true
             },
             WatchTarget::InstanceWorldDir { id } => {
+                let Some(safe) = path.file_name().map(Path::new).and_then(SafePath::from_std_path) else {
+                    return true;
+                };
                 after_debounce_effects.world_changes.entry(id)
                     .or_insert_with(FolderChanges::no_changes)
-                    .dirty_path(path.clone());
+                    .dirty_path(safe);
                 true
             },
             WatchTarget::InstanceSavesDir { id } => {
@@ -402,24 +405,36 @@ impl BackendState {
                     return;
                 };
                 if file_name == "level.dat" || file_name == "icon.png" {
+                    let Some(safe) = parent_path.file_name().map(Path::new).and_then(SafePath::from_std_path) else {
+                        return;
+                    };
                     after_debounce_effects.world_changes.entry(id)
                         .or_insert_with(FolderChanges::no_changes)
-                        .dirty_path(parent_path.into());
+                        .dirty_path(safe);
                 }
             },
             WatchTarget::InstanceSavesDir { id } => {
                 // If a world folder is added to the saves directory, mark the world (path) as dirty
+                let Some(safe) = path.file_name().map(Path::new).and_then(SafePath::from_std_path) else {
+                    return;
+                };
                 after_debounce_effects.world_changes.entry(id)
                     .or_insert_with(FolderChanges::no_changes)
-                    .dirty_path(path.clone());
+                    .dirty_path(safe);
             },
             WatchTarget::InstanceContentDir { id, folder } => {
+                let Some(safe) = path.file_name().map(Path::new).and_then(SafePath::from_std_path) else {
+                    return;
+                };
                 after_debounce_effects.content_changes.entry((id, folder))
                     .or_insert_with(FolderChanges::no_changes)
-                    .dirty_path(path.clone());
+                    .dirty_path(safe);
             },
             WatchTarget::SkinLibraryDir => {
-                after_debounce_effects.skin_manager_changes.dirty_path(path.clone());
+                let Some(safe) = path.file_name().map(Path::new).and_then(SafePath::from_std_path) else {
+                    return;
+                };
+                after_debounce_effects.skin_manager_changes.dirty_path(safe);
             },
             WatchTarget::ManualCurseForgeDownloadDirectory { session_id } => {
                 if let Ok(metadata) = std::fs::symlink_metadata(&path) {
@@ -463,23 +478,35 @@ impl BackendState {
                     return;
                 };
                 if file_name == "level.dat" || file_name == "icon.png" {
+                    let Some(safe) = parent_path.file_name().map(Path::new).and_then(SafePath::from_std_path) else {
+                        return;
+                    };
                     after_debounce_effects.world_changes.entry(id)
                         .or_insert_with(FolderChanges::no_changes)
-                        .dirty_path(parent_path.into());
+                        .dirty_path(safe);
                 }
             },
             WatchTarget::InstanceSavesDir { id } => {
+                let Some(safe) = path.file_name().map(Path::new).and_then(SafePath::from_std_path) else {
+                    return;
+                };
                 after_debounce_effects.world_changes.entry(id)
                     .or_insert_with(FolderChanges::no_changes)
-                    .dirty_path(path.clone());
+                    .dirty_path(safe);
             },
             WatchTarget::InstanceContentDir { id, folder } => {
+                let Some(safe) = path.file_name().map(Path::new).and_then(SafePath::from_std_path) else {
+                    return;
+                };
                 after_debounce_effects.content_changes.entry((id, folder))
                     .or_insert_with(FolderChanges::no_changes)
-                    .dirty_path(path.clone());
+                    .dirty_path(safe);
             },
             WatchTarget::SkinLibraryDir => {
-                after_debounce_effects.skin_manager_changes.dirty_path(path.clone());
+                let Some(safe) = path.file_name().map(Path::new).and_then(SafePath::from_std_path) else {
+                    return;
+                };
+                after_debounce_effects.skin_manager_changes.dirty_path(safe);
             },
             _ => {},
         }

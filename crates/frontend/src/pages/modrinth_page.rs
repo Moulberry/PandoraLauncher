@@ -761,7 +761,7 @@ impl PrimaryAction {
                     files: [
                         ContentInstallFile {
                             replace_old: None,
-                            path: bridge::install::ContentInstallPath::Automatic,
+                            path: bridge::install::ContentInstallPath::automatic(),
                             download: ContentDownload::Modrinth {
                                 project_id: project_id.clone(),
                                 version_id: None,

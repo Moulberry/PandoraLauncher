@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap, ffi::OsStr, path::{Path, PathBuf}, sync::{Arc, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant, SystemTime}
+    collections::HashMap, path::{Path, PathBuf}, sync::{Arc, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant, SystemTime}
 };
 
 use auth::{
@@ -10,7 +10,7 @@ use auth::{
     serve_redirect::{self, ProcessAuthorizationError},
 };
 use bridge::{
-    handle::{BackendHandle, BackendReceiver, FrontendHandle}, install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath}, instance::{ContentFolder, ContentType, InstanceContentSummary, InstanceID, ModpackFile, ModpackFilePath, ModpackFileSource}, manual_download::ManualCurseforgeDownload, message::{EmbeddedOrRaw, MessageToFrontend}, modal_action::{ModalAction, ModalActionVisitUrl, ProgressTracker, ProgressTrackerFinishType}, quit::QuitCoordinator, safe_path::SafePath
+    handle::{BackendHandle, BackendReceiver, FrontendHandle}, install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath}, instance::{ContentFolder, ContentType, InstanceContentSummary, InstanceID, InstancePath, ModpackFile, ModpackFileSource}, manual_download::ManualCurseforgeDownload, message::{EmbeddedOrRaw, MessageToFrontend}, modal_action::{ModalAction, ModalActionVisitUrl, ProgressTracker, ProgressTrackerFinishType}, quit::QuitCoordinator, safe_path::SafePath
 };
 use image::ImageFormat;
 use indexmap::IndexSet;
@@ -24,7 +24,7 @@ use ustr::Ustr;
 use uuid::Uuid;
 
 use crate::{
-    account::{BackendAccountInfo, MinecraftLoginInfo}, curseforge_manual_download::ManualCurseforgeDownloadSession, directories::LauncherDirectories, id_slab::IdSlab, instance::Instance, launch::Launcher, metadata::{items::{CurseforgeGetFilesMetadataItem, CurseforgeProjectItem, MinecraftVersionManifestMetadataItem}, manager::MetadataManager}, mod_metadata::ModMetadataManager, persistent::Persistent, server_list_pinger::ServerListPinger, skin_manager::SkinManager
+    account::{BackendAccountInfo, MinecraftLoginInfo}, curseforge_manual_download::ManualCurseforgeDownloadSession, directories::LauncherDirectories, id_slab::IdSlab, instance::{Instance, InstanceContentDirectories}, launch::Launcher, metadata::{items::{CurseforgeGetFilesMetadataItem, CurseforgeProjectItem, MinecraftVersionManifestMetadataItem}, manager::MetadataManager}, mod_metadata::ModMetadataManager, persistent::Persistent, server_list_pinger::ServerListPinger, skin_manager::SkinManager
 };
 
 #[derive(Clone)]
@@ -841,17 +841,18 @@ impl BackendState {
     }
 
     pub async fn prelaunch_setup_mods(self: &Arc<Self>, id: InstanceID, modal_action: &ModalAction) {
-        let (loader, minecraft_version, root_dir, dot_minecraft_dir, mods_dir) = if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
+        let (loader, minecraft_version, root_dir, directories) = if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
             if !instance.processes.is_empty() {
                 return;
             }
 
             let configuration = instance.configuration.get();
-            (configuration.loader, configuration.minecraft_version, instance.root_path.clone(), instance.dot_minecraft_path.clone(), instance.content_state[ContentFolder::Mods].path.clone())
+            (configuration.loader, configuration.minecraft_version, instance.root_path.clone(), instance.get_active_content_directories())
         } else {
             return;
         };
 
+        let mods_dir = directories.content_folders[ContentFolder::Mods].clone();
         if !mods_dir.is_dir() {
             return;
         }
@@ -860,11 +861,11 @@ impl BackendState {
             return;
         };
 
-        let mut known_files: FxHashSet<Arc<Path>> = FxHashSet::with_capacity_and_hasher(mods.len() * 2, FxBuildHasher);
+        let mut known_files: FxHashSet<SafePath> = FxHashSet::with_capacity_and_hasher(mods.len() * 2, FxBuildHasher);
         for content in mods.iter() {
-            known_files.insert(content.path.clone());
-            if let Some(aux) = crate::fs::pandora_aux_path_for_content(&content) {
-                known_files.insert(aux.into());
+            known_files.insert(content.relative_path.clone());
+            if let Some(aux) = crate::fs::pandora_relative_aux_path_for_content(&content) {
+                known_files.insert(aux);
             }
         }
 
@@ -886,15 +887,19 @@ impl BackendState {
                     }
                 }
 
-                if !known_files.contains(&*path) {
-                    if let Ok(relative) = path.strip_prefix(&mods_dir) {
-                        other_files.push(relative.to_path_buf());
-                    }
+                let Ok(relative) = path.strip_prefix(&mods_dir) else {
+                    continue;
+                };
+
+                if let Some(safe) = SafePath::from_std_path(relative) && known_files.contains(&safe) {
+                    continue;
                 }
+
+                other_files.push(relative.to_path_buf());
             }
         }
 
-        let mod_copies = self.apply_modpack_and_collect_mods(loader, minecraft_version, &mods, &dot_minecraft_dir, &mods_dir, modal_action).await;
+        let mod_copies = self.apply_modpack_and_collect_mods(loader, minecraft_version, &mods, &directories, modal_action).await;
 
         if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
             instance.frozen_mods_folder = true;
@@ -951,7 +956,7 @@ impl BackendState {
         }
     }
 
-    pub async fn apply_modpack_and_collect_mods(self: &Arc<Self>, loader: Loader, minecraft_version: Ustr, mods: &[InstanceContentSummary], dot_minecraft_dir: &Path, mod_dir: &Path, modal_action: &ModalAction) -> Vec<PrelaunchModCopy> {
+    pub async fn apply_modpack_and_collect_mods(self: &Arc<Self>, loader: Loader, minecraft_version: Ustr, mods: &[InstanceContentSummary], directories: &InstanceContentDirectories, modal_action: &ModalAction) -> Vec<PrelaunchModCopy> {
         let mut mod_copies = Vec::new();
 
         struct ModpackInstall {
@@ -968,7 +973,7 @@ impl BackendState {
             }
 
             let content_summary = if self.download_modpack_children(summary, loader, minecraft_version, modal_action).await {
-                self.mod_metadata_manager.get_path(&summary.path)
+                self.mod_metadata_manager.get_path(&directories.resolve(summary.instance_path()))
             } else {
                 summary.content_summary.clone()
             };
@@ -984,22 +989,19 @@ impl BackendState {
                     Some(files)
                 },
                 _ => {
-                    let path = &summary.path;
-                    let Ok(rel_path) = path.strip_prefix(&mod_dir) else {
-                        continue;
-                    };
+                    let path = &summary.relative_path;
 
-                    let extension = path.extension().and_then(OsStr::to_str);
+                    let extension = path.extension();
                     let content_library_path = crate::fs::create_content_library_path(&content_library_dir, summary.content_summary.hash, extension);
 
                     if content_library_path.exists() {
                         mod_copies.push(PrelaunchModCopy {
-                            path: rel_path.to_path_buf(),
+                            path: path.clone(),
                             source: PrelaunchModCopySource::FromContentLibrary { hash: summary.content_summary.hash },
                         });
-                    } else if let Ok(file) = std::fs::read(&path) {
+                    } else if let Ok(file) = std::fs::read(&directories.resolve(summary.instance_path())) {
                         mod_copies.push(PrelaunchModCopy {
-                            path: rel_path.to_path_buf(),
+                            path: path.clone(),
                             source: PrelaunchModCopySource::FromBytes { bytes: file.into() },
                         });
                     }
@@ -1022,7 +1024,7 @@ impl BackendState {
                 }).cloned().collect::<Vec<_>>();
 
                 modpack_installs.push(ModpackInstall {
-                    aux_path: crate::fs::pandora_aux_path_for_content(&summary),
+                    aux_path: crate::fs::pandora_aux_path_for_content(directories, &summary),
                     files: filtered_files
                 });
             }
@@ -1072,21 +1074,21 @@ impl BackendState {
                 let mut aux_changed = false;
 
                 for file in modpack_install.files {
-                    let Some(rel_path) = file.path() else {
+                    let Some(rel_path) = file.instance_path() else {
                         log::warn!("Skipping mod {:?} because path cannot be determined", file.path);
                         continue;
                     };
 
                     if let ModpackFileSource::Builtin { bytes } = file.source {
-                        if let Some(filename) = rel_path.strip_prefix("mods") {
+                        if let InstancePath::InContentFolder { folder: ContentFolder::Mods, path } = rel_path {
                             mod_copies.push(PrelaunchModCopy {
-                                path: filename.to_path(Path::new(".")),
+                                path,
                                 source: PrelaunchModCopySource::FromBytes {
                                     bytes: bytes.clone()
                                 }
                             });
                         } else {
-                            let dest_path = rel_path.to_path(&dot_minecraft_dir);
+                            let dest_path = directories.resolve(rel_path);
 
                             if should_override_file(file.path.as_str(), &dest_path, file.hash, &aux) {
                                 if let Some(aux) = &mut aux {
@@ -1099,17 +1101,16 @@ impl BackendState {
                             }
                         }
                     } else {
-                        if let Some(filename) = rel_path.strip_prefix("mods") {
+                        if let InstancePath::InContentFolder { folder: ContentFolder::Mods, path } = rel_path {
                             mod_copies.push(PrelaunchModCopy {
-                                path: filename.to_path(Path::new(".")),
+                                path,
                                 source: PrelaunchModCopySource::FromContentLibrary {
                                     hash: file.hash
                                 }
                             });
                         } else {
-                            let dest_path = rel_path.to_path(&dot_minecraft_dir);
-
                             let content_path = crate::fs::create_content_library_path(content_library_dir, file.hash, rel_path.extension());
+                            let dest_path = directories.resolve(rel_path);
 
                             if should_override_file(file.path.as_str(), &dest_path, file.hash, &aux) {
                                 if let Some(aux) = &mut aux {
@@ -1146,14 +1147,14 @@ impl BackendState {
         let content_library_dir = &self.directories.content_library_dir.clone();
 
         for mod_copy in mod_copies {
-            let target_path = mods_dir.join(&mod_copy.path);
+            let target_path = mod_copy.path.to_path(mods_dir);
             if let Some(parent) = target_path.parent() {
                 _ = std::fs::create_dir_all(parent);
             }
             match mod_copy.source {
                 PrelaunchModCopySource::FromContentLibrary { hash } => {
                     let extension = mod_copy.path.extension();
-                    let path = crate::fs::create_content_library_path_osstrext(&content_library_dir, hash, extension);
+                    let path = crate::fs::create_content_library_path(&content_library_dir, hash, extension);
 
                     if !path.exists() {
                         log::error!("Unable to copy from content library because path doesn't exist: {:?}", path);
@@ -1198,7 +1199,7 @@ impl BackendState {
                 ModpackFileSource::DownloadUrl { url, size } => {
                     content_install_files.push(ContentInstallFile {
                         replace_old: None,
-                        path: ContentInstallPath::ModpackFilePath(file.path.clone()),
+                        path: file.path.as_content_install_path(),
                         download: ContentDownload::Url {
                             url: url.clone(),
                             sha1: file.hash,
@@ -1257,7 +1258,7 @@ impl BackendState {
                     if let Some(download_url) = &file.download_url {
                         content_install_files.push(ContentInstallFile {
                             replace_old: None,
-                            path: ContentInstallPath::ModpackFilePath(ModpackFilePath::Filename(filename)),
+                            path: ContentInstallPath::InContentFolder { folder: None, path: Some(filename) },
                             download: ContentDownload::Url {
                                 url: download_url.clone(),
                                 sha1: hash,
@@ -1615,7 +1616,7 @@ pub enum LoginError {
 }
 
 pub struct PrelaunchModCopy {
-    path: PathBuf,
+    path: SafePath,
     source: PrelaunchModCopySource
 }
 

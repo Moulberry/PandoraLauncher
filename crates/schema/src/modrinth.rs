@@ -187,16 +187,6 @@ pub enum ModrinthLoader {
 }
 
 impl ModrinthLoader {
-    pub fn install_directory(self) -> Option<&'static str> {
-        match self {
-            ModrinthLoader::Fabric | ModrinthLoader::Forge | ModrinthLoader::NeoForge => Some("mods"),
-            ModrinthLoader::Minecraft => Some("resourcepacks"),
-            ModrinthLoader::Iris | ModrinthLoader::Optifine => Some("shaderpacks"),
-            ModrinthLoader::Canvas => Some("resourcepacks"),
-            ModrinthLoader::Unknown => None,
-        }
-    }
-
     pub fn pretty_name(self) -> &'static str {
         match self {
             Self::Fabric => "Fabric",

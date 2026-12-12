@@ -571,7 +571,7 @@ impl CurseforgeSearchPage {
                                             files: [
                                                 ContentInstallFile {
                                                     replace_old: None,
-                                                    path: bridge::install::ContentInstallPath::Automatic,
+                                                    path: bridge::install::ContentInstallPath::automatic(),
                                                     download: ContentDownload::Curseforge {
                                                         project_id: hit.id,
                                                         install_dependencies: true,

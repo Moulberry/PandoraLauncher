@@ -107,7 +107,7 @@ impl HttpClientProvider {
     }
 }
 
-pub fn start(runtime: tokio::runtime::Runtime, launcher_dir: PathBuf, send: FrontendHandle, self_handle: BackendHandle, recv: BackendReceiver, quit_handler: QuitCoordinator) {
+pub fn start(runtime: tokio::runtime::Runtime, launcher_dir: Arc<Path>, send: FrontendHandle, self_handle: BackendHandle, recv: BackendReceiver, quit_handler: QuitCoordinator) {
     let directories = Arc::new(LauncherDirectories::new(launcher_dir));
     let secret_storage = Arc::new(OnceCell::new());
 

@@ -1,4 +1,4 @@
-use std::{path::{Path, PathBuf}, sync::Arc};
+use std::{path::Path, sync::Arc};
 
 pub struct LauncherDirectories {
     pub instances_dir: Arc<Path>,
@@ -31,7 +31,7 @@ pub struct LauncherDirectories {
 }
 
 impl LauncherDirectories {
-    pub fn new(launcher_dir: PathBuf) -> Self {
+    pub fn new(launcher_dir: Arc<Path>) -> Self {
         let instances_dir = launcher_dir.join("instances");
 
         let synced_dir = launcher_dir.join("synced");

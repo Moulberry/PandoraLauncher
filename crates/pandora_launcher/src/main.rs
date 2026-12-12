@@ -51,6 +51,8 @@ fn main() {
     };
 
     let launcher_dir = data_dir.join("PandoraLauncher");
+    let launcher_dir = launcher_dir.canonicalize().unwrap_or(launcher_dir);
+    let launcher_dir: Arc<Path> = launcher_dir.into();
     _ = std::fs::create_dir_all(&launcher_dir);
     _ = std::env::set_current_dir(&launcher_dir);
 

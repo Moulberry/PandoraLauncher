@@ -1,6 +1,6 @@
 use std::{borrow::Cow, ffi::{OsStr, OsString}, io::{Error, ErrorKind, Write}, path::{Path, PathBuf}, sync::Arc};
 
-use bridge::{instance::InstanceContentSummary, notify_signal::{KeepAliveNotifySignal, KeepAliveNotifySignalHandle}};
+use bridge::{instance::InstanceContentSummary, notify_signal::{KeepAliveNotifySignal, KeepAliveNotifySignalHandle}, safe_path::SafePath};
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use rand::RngCore;
@@ -8,6 +8,8 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use serde::Deserialize;
 use sha1::{Digest, Sha1};
 use uuid::Uuid;
+
+use crate::instance::InstanceContentDirectories;
 
 static FILE_LOCKS: Lazy<Mutex<FxHashMap<Arc<Path>, KeepAliveNotifySignalHandle>>> = Lazy::new(Default::default);
 pub async fn lock_file(path: Arc<Path>) -> KeepAliveNotifySignal {
@@ -154,8 +156,36 @@ pub(crate) fn pandora_aux_path(id: &Option<Arc<str>>, name: &Option<Arc<str>>, p
     Some(new_path)
 }
 
-pub(crate) fn pandora_aux_path_for_content(content: &InstanceContentSummary) -> Option<PathBuf> {
-    pandora_aux_path(&content.content_summary.id, &content.content_summary.name, &content.path)
+pub(crate) fn pandora_relative_aux_path(id: &Option<Arc<str>>, name: &Option<Arc<str>>, path: &SafePath) -> Option<SafePath> {
+    let name = id.as_ref().or(name.as_ref());
+
+    if let Some(name) = name {
+        let name = name.trim_ascii();
+        if !name.is_empty() {
+            return Some(path.with_file_name(&format!(".{name}.aux.json"))?);
+        }
+    }
+
+    let mut new_path = path.clone();
+
+    if let Some(stripped) = new_path.with_stripped_extension("disabled") {
+        new_path = stripped;
+    }
+
+    let mut new_filename = String::new();
+    new_filename.push('.');
+    new_filename.push_str(new_path.file_name()?);
+    new_filename.push_str(".aux.json");
+    new_path.with_file_name(&new_filename)
+}
+
+pub(crate) fn pandora_aux_path_for_content(directories: &InstanceContentDirectories, content: &InstanceContentSummary) -> Option<PathBuf> {
+    let relative = pandora_relative_aux_path_for_content(content)?;
+    Some(relative.to_path(&directories.content_folders[content.content_folder]))
+}
+
+pub(crate) fn pandora_relative_aux_path_for_content(content: &InstanceContentSummary) -> Option<SafePath> {
+    pandora_relative_aux_path(&content.content_summary.id, &content.content_summary.name, &content.relative_path)
 }
 
 pub(crate) fn create_content_library_path(content_library_dir: &Path, expected_hash: [u8; 20], extension: Option<&str>) -> PathBuf {
@@ -178,7 +208,7 @@ pub(crate) fn create_content_library_path_osstrext(content_library_dir: &Path, e
 #[derive(Debug)]
 pub struct FolderChanges {
     all_dirty: bool,
-    paths: FxHashSet<Arc<Path>>,
+    paths: FxHashSet<SafePath>,
 }
 
 impl FolderChanges {
@@ -190,18 +220,24 @@ impl FolderChanges {
         Self { all_dirty: true, paths: Default::default() }
     }
 
+    pub fn single(path: SafePath) -> Self {
+        let mut paths = FxHashSet::with_capacity_and_hasher(1, Default::default());
+        paths.insert(path);
+        Self { all_dirty: false, paths }
+    }
+
     pub fn is_empty(&self) -> bool {
         !self.all_dirty && self.paths.is_empty()
     }
 
-    pub fn dirty_path(&mut self, path: Arc<Path>) {
+    pub fn dirty_path(&mut self, path: SafePath) {
         if self.all_dirty {
             return;
         }
         self.paths.insert(path);
     }
 
-    pub fn take(&mut self) -> (bool, FxHashSet<Arc<Path>>) {
+    pub fn take(&mut self) -> (bool, FxHashSet<SafePath>) {
         if self.all_dirty {
             self.all_dirty = false;
             self.paths.clear();
@@ -226,6 +262,10 @@ impl FolderChanges {
         } else {
             other.paths.extend(self.paths);
         }
+    }
+
+    pub fn is_all_dirty(&self) -> bool {
+        self.all_dirty
     }
 }
 

@@ -1,7 +1,7 @@
 #![deny(unused_must_use)]
 
 use std::{
-    borrow::Cow, path::{Path, PathBuf}, sync::{Arc, atomic::AtomicBool}
+    borrow::Cow, path::Path, sync::{Arc, atomic::AtomicBool}
 };
 
 use bridge::{
@@ -61,8 +61,29 @@ impl AssetSource for Assets {
 
 actions!([Quit, CloseWindow, OpenSettings, Forwards, Backwards, Confirm]);
 
+pub fn init_launcher_dir(cx: &mut App, launcher_dir: Arc<Path>) {
+    InterfaceConfig::init(cx, launcher_dir.join("interface.json").into());
+
+    let theme_folder = launcher_dir.join("themes");
+    _ = gpui_component::ThemeRegistry::watch_dir(theme_folder.clone(), cx, move |cx| {
+        InterfaceConfig::apply_theme(cx, true);
+    });
+
+    cx.set_global(FrontendDirectories {
+        root_folder: launcher_dir,
+        theme_folder: theme_folder.into(),
+    });
+}
+
+pub struct FrontendDirectories {
+    pub root_folder: Arc<Path>,
+    pub theme_folder: Arc<Path>,
+}
+
+impl gpui::Global for FrontendDirectories {}
+
 pub fn start(
-    launcher_dir: PathBuf,
+    launcher_dir: Arc<Path>,
     panic_message: Arc<RwLock<Option<String>>>,
     deadlock_message: Arc<RwLock<Option<String>>>,
     backend_handle: BackendHandle,
@@ -79,17 +100,11 @@ pub fn start(
         ]);
 
         gpui_component::init(cx);
-        InterfaceConfig::init(cx, launcher_dir.join("interface.json").into());
-
-        t::set_lang(&InterfaceConfig::get(cx).language);
-
         gpui_component::Theme::change(gpui_component::ThemeMode::Dark, None, cx);
 
-        let theme_folder = launcher_dir.join("themes");
+        init_launcher_dir(cx, launcher_dir);
 
-        _ = gpui_component::ThemeRegistry::watch_dir(theme_folder.clone(), cx, move |cx| {
-            InterfaceConfig::apply_theme(cx, true);
-        });
+        t::set_lang(&InterfaceConfig::get(cx).language);
         InterfaceConfig::apply_theme(cx, false);
 
         cx.set_quit_mode(QuitMode::Explicit);
@@ -160,7 +175,6 @@ pub fn start(
             metadata,
             backend_handle,
             accounts,
-            theme_folder: theme_folder.into(),
             panic_messages: Arc::new(PanicMessages {
                 panic_message,
                 deadlock_message,

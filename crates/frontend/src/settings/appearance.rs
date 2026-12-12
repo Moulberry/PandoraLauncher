@@ -3,9 +3,9 @@ use std::rc::Rc;
 use gpui::*;
 use gpui_component::{ActiveTheme, ThemeRegistry, button::{Button, ButtonVariants}, select::{Select, SelectEvent}};
 
-use crate::{component::named_dropdown::{DropdownName, NamedDropdownItem, SearchableNamedDropdown}, entity::DataEntities, icon::PandoraIcon, interface_config::InterfaceConfig, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
+use crate::{FrontendDirectories, component::named_dropdown::{DropdownName, NamedDropdownItem, SearchableNamedDropdown}, icon::PandoraIcon, interface_config::InterfaceConfig, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
 
-pub(super) fn create_page(data: &DataEntities, window: &mut Window, cx: &mut App) -> SettingPage {
+pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
     SettingPage {
         title: t::settings::appearance,
         groups: vec![
@@ -22,11 +22,10 @@ pub(super) fn create_page(data: &DataEntities, window: &mut Window, cx: &mut App
                         title: t::settings::appearance::theme::open_theme_folder,
                         description: t::settings::appearance::theme::open_theme_folder_desc,
                         widget: SettingItemWidget::Any(Rc::new({
-                            let theme_folder = data.theme_folder.clone();
                             move |_, _| {
                                 Button::new("open-theme-folder").info().icon(PandoraIcon::FolderOpen).label(t::settings::appearance::theme::open_theme_folder()).on_click({
-                                    let theme_folder = theme_folder.clone();
                                     move |_, window, cx| {
+                                        let theme_folder = cx.global::<FrontendDirectories>().theme_folder.clone();
                                         crate::open_folder(&theme_folder, window, cx);
                                     }
                                 }).into_any_element()

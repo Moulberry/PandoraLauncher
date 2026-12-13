@@ -1,3 +1,4 @@
+pub mod clipped_element;
 pub mod content_list;
 pub mod error_alert;
 pub mod generic_title_bar;
@@ -13,9 +14,11 @@ pub mod player_model_widget;
 pub mod path_label;
 pub mod progress_bar;
 pub mod readonly_text_field;
+pub mod reorderable;
 pub mod resize_panel;
 pub mod responsive_grid;
 pub mod search_helper;
+pub mod setting_component;
 pub mod shrinking_text;
 
 pub fn create_styled_text(text: &schema::text_component::FlatTextComponent, grayscale: bool) -> gpui::StyledText {

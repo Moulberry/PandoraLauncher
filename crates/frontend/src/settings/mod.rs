@@ -8,10 +8,11 @@ use schema::{
     instance::{InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration, InstanceMemoryConfiguration},
 };
 
-use crate::{component::{generic_title_bar::TitleBar, resize_panel::{ResizePanel, ResizePanelState}}, entity::DataEntities, icon::PandoraIcon, interface_config::InterfaceConfig};
+use crate::{component::{generic_title_bar::TitleBar, resize_panel::{ResizePanel, ResizePanelState}, setting_component::SettingComponent}, entity::DataEntities, icon::PandoraIcon, interface_config::InterfaceConfig};
 
-mod general;
 mod appearance;
+mod files;
+mod general;
 mod network;
 mod java;
 
@@ -431,14 +432,14 @@ impl SettingsRoot {
                     let item_element = h_flex()
                         .justify_between()
                         .items_center()
+                        .min_w_full()
+                        .max_w_full()
                         .w_full()
-                        .child(v_flex()
-                            .text_sm()
-                            .flex_1()
-                            .max_w_3_5()
-                            .child((item.title)())
-                            .child(div().text_color(cx.theme().muted_foreground).child((item.description)())))
-                        .child(h_flex().max_w_2_5().min_w_0().overflow_x_hidden().justify_end().child(widget));
+                        .child(SettingComponent::new(
+                            (item.title)().into(),
+                            ((item.description)()).into(),
+                            widget
+                        ));
 
                     item_elements.push(item_element);
                 }
@@ -761,7 +762,7 @@ pub fn open_settings_window(main_window: &Window, data: &DataEntities, cx: &mut 
             cx.subscribe(&search_state, SettingsRoot::on_search).detach();
 
             let mut root = SettingsRoot {
-                settings: create_settings(data, window, cx),
+                settings: create_settings(window, cx),
                 search_state,
                 use_custom_titlebar,
                 sidebar_state,
@@ -782,11 +783,12 @@ pub fn open_settings_window(main_window: &Window, data: &DataEntities, cx: &mut 
     });
 }
 
-fn create_settings(data: &DataEntities, window: &mut Window, cx: &mut App) -> Settings {
+fn create_settings(window: &mut Window, cx: &mut App) -> Settings {
     Settings {
         pages: vec![
             general::create_page(window, cx),
-            appearance::create_page(data, window, cx),
+            files::create_page(window, cx),
+            appearance::create_page(window, cx),
             java::create_page(),
             network::create_page(),
         ].into_boxed_slice(),

@@ -214,7 +214,7 @@ pub enum MessageToBackend {
     },
     UpdateContent {
         instance: InstanceID,
-        content_id: InstanceContentID,
+        content_ids: Vec<InstanceContentID>,
         modal_action: ModalAction,
     },
     UnzipModpack {
@@ -331,6 +331,10 @@ pub enum MessageToBackend {
         modal_action: ModalAction,
     },
     Quit,
+    MoveInstanceToGroup {
+        instance_id: InstanceID,
+        group: Arc<str>
+    },
 }
 
 #[derive(Debug)]

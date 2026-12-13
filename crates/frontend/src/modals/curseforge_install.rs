@@ -1,12 +1,11 @@
 use std::{cmp::Ordering, sync::Arc};
 
-use bridge::{install::{ContentDownload, ContentInstall, ContentInstallFile, InstallTarget}, instance::InstanceID, meta::MetadataRequest, safe_path::SafePath};
+use bridge::{install::{ContentDownload, ContentInstall, ContentInstallFile, InstallTarget}, instance::{InstanceID, InstancePath}, meta::MetadataRequest, safe_path::SafePath};
 use enumset::EnumSet;
 use gpui::{prelude::*, *};
 use gpui_component::{
     button::{Button, ButtonVariants}, checkbox::Checkbox, dialog::Dialog, h_flex, notification::NotificationType, select::{SearchableVec, Select, SelectItem, SelectState}, v_flex, IndexPath, WindowExt
 };
-use relative_path::RelativePath;
 use rustc_hash::{FxHashMap, FxHashSet};
 use schema::{
     content::{ContentInstallReason, ContentSource}, curseforge::{CURSEFORGE_RELATION_TYPE_REQUIRED_DEPENDENCY, CurseforgeClassId, CurseforgeFile, CurseforgeGetModFilesRequest, CurseforgeGetModFilesResult, CurseforgeHit, CurseforgeModLoaderType, CurseforgeReleaseType}, loader::Loader
@@ -329,20 +328,24 @@ impl InstallDialog {
             })
             .child(Button::new("install").success().label(t::instance::content::install::label()).on_click(cx.listener(
                 move |this, _, window, cx| {
-                    let path = match this.project_type {
-                        CurseforgeClassId::Mod => RelativePath::new("mods").join(&*selected_file.file_name),
-                        CurseforgeClassId::Modpack => RelativePath::new("mods").join(&*selected_file.file_name),
-                        CurseforgeClassId::Resourcepack => RelativePath::new("resourcepacks").join(&*selected_file.file_name),
-                        CurseforgeClassId::Shader => RelativePath::new("shaderpacks").join(&*selected_file.file_name),
+                    let content_folder = match this.project_type {
+                        CurseforgeClassId::Mod => bridge::instance::ContentFolder::Mods,
+                        CurseforgeClassId::Modpack => bridge::instance::ContentFolder::Mods,
+                        CurseforgeClassId::Resourcepack => bridge::instance::ContentFolder::ResourcePacks,
+                        CurseforgeClassId::Shader => bridge::instance::ContentFolder::Shaders,
                         _ => {
                             window.push_notification((NotificationType::Error, t::instance::content::install::unable_install_other()), cx);
                             return;
                         },
                     };
 
-                    let Some(path) = SafePath::from_relative_path(&path) else {
+                    let Some(relative_path_in_content_folder) = SafePath::new(&*selected_file.file_name) else {
                         window.push_notification((NotificationType::Error, t::instance::content::install::invalid_filename()), cx);
                         return;
+                    };
+                    let path = InstancePath::InContentFolder {
+                        folder: content_folder,
+                        path: relative_path_in_content_folder
                     };
 
                     let loader = if let Some(loader) = this.target_loader {
@@ -367,7 +370,7 @@ impl InstallDialog {
                         for dep in required_dependencies.iter() {
                             files.push(ContentInstallFile {
                                 replace_old: None,
-                                path: bridge::install::ContentInstallPath::Automatic,
+                                path: bridge::install::ContentInstallPath::automatic(),
                                 download: ContentDownload::Curseforge {
                                     project_id: dep.mod_id,
                                     install_dependencies: true,
@@ -400,7 +403,7 @@ impl InstallDialog {
 
                     files.push(ContentInstallFile {
                         replace_old: None,
-                        path: bridge::install::ContentInstallPath::Safe(path),
+                        path: path.into(),
                         download: ContentDownload::Url {
                             url: download_url,
                             sha1: hash,

@@ -761,7 +761,7 @@ impl PrimaryAction {
                     files: [
                         ContentInstallFile {
                             replace_old: None,
-                            path: bridge::install::ContentInstallPath::Automatic,
+                            path: bridge::install::ContentInstallPath::automatic(),
                             download: ContentDownload::Modrinth {
                                 project_id: project_id.clone(),
                                 version_id: None,
@@ -789,17 +789,14 @@ impl PrimaryAction {
             PrimaryAction::ErrorCheckingForUpdates => {},
             PrimaryAction::UpToDate => {},
             PrimaryAction::Update(ids) => {
-                for id in ids {
-                    let modal_action = ModalAction::default();
-                    data.backend_handle.send(MessageToBackend::UpdateContent {
-                        instance: install_for.unwrap(),
-                        content_id: *id,
-                        modal_action: modal_action.clone()
-                    });
-                    crate::modals::generic::show_notification(window, cx,
-                        t::instance::content::update::error().into(), modal_action);
-                }
-
+                let modal_action = ModalAction::default();
+                data.backend_handle.send(MessageToBackend::UpdateContent {
+                    instance: install_for.unwrap(),
+                    content_ids: ids.clone(),
+                    modal_action: modal_action.clone(),
+                });
+                crate::modals::generic::show_notification(window, cx,
+                    t::instance::content::update::error().into(), modal_action);
             },
         }
     }

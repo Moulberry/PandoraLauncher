@@ -1,7 +1,7 @@
 use std::{path::{Path, PathBuf}, sync::Arc};
 
 use bridge::{
-    handle::BackendHandle, install::{ContentDownload, ContentInstall, ContentInstallFile, InstallTarget}, instance::{ContentFolder, InstanceContentSummary, InstanceID}
+    handle::BackendHandle, install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath, InstallTarget}, instance::{ContentFolder, InstanceContentSummary, InstanceID}, safe_path::SafePath
 };
 use gpui::{prelude::*, *};
 use gpui_component::{
@@ -245,8 +245,6 @@ impl InstanceContentSubpage {
     }
 
     fn install_paths(&self, paths: &[PathBuf], window: &mut Window, cx: &mut App) {
-        let content_folder = self.content_type.content_folder().folder_name();
-
         let content_install = ContentInstall {
             target: InstallTarget::Instance(self.instance),
             loader: self.instance_loader,
@@ -254,7 +252,10 @@ impl InstanceContentSubpage {
             files: paths.into_iter().filter_map(|path| {
                 Some(ContentInstallFile {
                     replace_old: None,
-                    path: bridge::install::ContentInstallPath::Raw(Path::new(content_folder).join(path.file_name()?).into()),
+                    path: ContentInstallPath::InContentFolder {
+                        folder: Some(self.content_type.content_folder()),
+                        path: Some(SafePath::from_std_path(Path::new(path.file_name()?))?)
+                    },
                     download: ContentDownload::File { path: path.clone() },
                     content_source: ContentSource::Manual,
                     reason: ContentInstallReason::Standalone,
@@ -352,11 +353,11 @@ impl Render for InstanceContentSubpage {
                     .on_click({
                         cx.listener(move |page, _, window, cx| {
                             if let Some(content) = page.content.read(cx).clone() {
-                                for summary in content.iter() {
-                                    if summary.update.can_update(page.instance_loader, page.instance_version.as_str()) {
-                                        crate::root::update_single_mod(page.instance, summary.id, summary.filename_hash, &page.updating, &page.backend_handle, window, cx);
-                                    }
-                                }
+                                let mods = content.iter().filter_map(|summary| {
+                                    summary.update.can_update(page.instance_loader, page.instance_version.as_str())
+                                        .then_some((summary.id, summary.filename_hash))
+                                });
+                                crate::root::update_mods(page.instance, mods, &page.updating, &page.backend_handle, window, cx);
                                 page.content_list.update(cx, |_, cx| cx.notify());
                             }
                         })

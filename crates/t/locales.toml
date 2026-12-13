@@ -4912,8 +4912,20 @@ en = "Hide server addresses in the launcher"
 tr = "Başlatıcıdaki sunucu adreslerini gizle"
 ru = "Скрывать адреса серверов в лаунчере"
 hu = "Szerver IP-címek elrejtése az indítóban"
-
 nl = "Verberg serveradressen in de launcher"
+
+[settings.files]
+en = "Files"
+nl = "Mppen"
+
+[settings.files.root_folder]
+en = "Root Folder"
+nl = "Hoofdmap"
+
+[settings.files.root_folder_desc]
+en = "The folder where the launcher stores all its files.\nChanging this may take a long time if there are many files to copy over"
+ml = "De map waarin de launcher al zijn bestanden opslaat.\nHet wijzigen hiervan kan veel tijd in beslag nemen als er een groot aantal bestanden moet worden gekopieerd"
+
 [settings.appearance]
 en = "Appearance"
 tr = "Görünüm"

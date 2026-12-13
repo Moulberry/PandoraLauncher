@@ -418,7 +418,10 @@ impl ModMetadataManager {
                 Icon::Single(icon) => Some(icon),
                 Icon::Sizes(hash_map) => {
                     const DESIRED_SIZE: usize = 64;
-                    hash_map.iter().min_by_key(|size| size.0.abs_diff(DESIRED_SIZE)).map(|e| Arc::clone(e.1))
+                    hash_map.iter()
+                        .filter_map(|(size, icon)| size.parse::<usize>().ok().map(|size| (size, icon)))
+                        .min_by_key(|(size, _)| size.abs_diff(DESIRED_SIZE))
+                        .map(|(_, icon)| Arc::clone(icon))
                 },
             },
             None => None,
@@ -1360,4 +1363,52 @@ impl<'de> DeserializeAs<'de, [u8; 20]> for DeserializeAsHex {
 pub enum LegacyContentSource {
     Manual,
     Modrinth,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fabric_mod_with_size_map_icon_is_not_resource_pack() {
+        let fabric_mod_json = r#"{
+            "schemaVersion": 1,
+            "id": "example",
+            "version": "1.0.0",
+            "name": "Example",
+            "authors": ["Example"],
+            "icon": {
+                "32": "example_32.png",
+                "512": "example.png"
+            }
+        }"#;
+        let pack_mcmeta = r#"{"pack":{"description":"Example","pack_format":8}}"#;
+
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let options = zip::write::SimpleFileOptions::default();
+            let mut writer = zip::ZipWriter::new(&mut cursor);
+            writer.start_file("fabric.mod.json", options).unwrap();
+            writer.write_all(fabric_mod_json.as_bytes()).unwrap();
+            writer.start_file("pack.mcmeta", options).unwrap();
+            writer.write_all(pack_mcmeta.as_bytes()).unwrap();
+            writer.finish().unwrap();
+        }
+        let bytes = cursor.into_inner();
+
+        let unique = format!(
+            "pandora-mod-metadata-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        );
+        let root = std::env::temp_dir().join(unique);
+        std::fs::create_dir_all(root.join("meta")).unwrap();
+        std::fs::create_dir_all(root.join("library")).unwrap();
+
+        let manager = Arc::new(ModMetadataManager::load(root.join("meta").into(), root.join("library").into()));
+        let summary = manager.get_bytes(&bytes, Some(OsStr::new("jar")));
+
+        assert!(matches!(&summary.extra, ContentType::Fabric));
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

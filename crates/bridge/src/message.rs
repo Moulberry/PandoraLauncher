@@ -317,7 +317,7 @@ pub enum MessageToBackend {
         cape: Option<Uuid>,
     },
     RequestSkinLibrary,
-    RemoveFromSkinLibrary{
+    RemoveFromSkinLibrary {
         skin: UniqueBytes,
     },
     AddToSkinLibrary {
@@ -335,6 +335,7 @@ pub enum MessageToBackend {
         instance_id: InstanceID,
         group: Arc<str>
     },
+    SetLauncherRootFolder(std::path::PathBuf),
 }
 
 #[derive(Debug)]
@@ -410,6 +411,9 @@ pub enum MessageToFrontend {
     ManualCurseforgeDownloadsRequired {
         request: ManualCurseforgeDownloadRequest,
     },
+    RootFolderChanged {
+        new_path: Arc<Path>,
+    }
 }
 
 #[derive(Debug, Default)]

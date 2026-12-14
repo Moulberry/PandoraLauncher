@@ -1942,6 +1942,12 @@ impl BackendState {
                     instance.configuration.modify(|cfg| cfg.group = group);
                     self.send.send(instance.create_modify_message());
                 }
+            },
+            MessageToBackend::SetLauncherRootFolder(folder) => {
+                self.relocate_folder(&*self.directories.root_launcher_dir, &folder);
+                self.send.send(MessageToFrontend::RootFolderChanged {
+                    new_path: self.directories.root_launcher_dir.clone()
+                });
             }
         }
     }

@@ -1419,7 +1419,111 @@ impl BackendState {
                 self.send.send_error(format!("Unable to rename instance folder: {}", err));
             }
         }
+    }
 
+    pub fn relocate_folder(&self, from: &Path, to: &Path) {
+        let Ok(canonical_from) = from.canonicalize() else {
+            return;
+        };
+
+        if canonical_from == to {
+            return;
+        }
+        if to.starts_with(&canonical_from) {
+            self.send.send_warning("Unable to relocate to child of source folder");
+            return;
+        }
+
+        let instance_state = self.instance_state.write();
+        if instance_state.instances.iter().any(|instance| {
+            instance.root_path.starts_with(from) && !instance.processes.is_empty()
+        }) {
+            self.send.send_warning("Cannot relocate folder while instance is running");
+            return;
+        }
+
+        if let Err(err) = std::fs::remove_dir(&to) && err.kind() != std::io::ErrorKind::NotFound {
+            self.send.send_warning(format!("Cannot relocate folder: {err}"));
+            return;
+        }
+
+        let mut file_watching = self.file_watching.write();
+        let watch_guard = file_watching.disable_watching(from);
+
+        #[cfg(windows)]
+        if let Ok(target) = junction::get_target(from) {
+            if let Err(err) = crate::fs::rename_with_fallback_across_devices(&target, to) {
+                log::error!("Unable to move files from {target:?} to {to:?}: {err:?}");
+                self.send.send_error(format!("Unable to move files: {err}"));
+                return;
+            }
+
+            if to != from {
+                _ = junction::delete(from);
+                if let Err(err) = junction::create(to, from) {
+                    log::error!("Error while creating junction to moved folder: {err:?}");
+                    self.send.send_error(format!("Error while creating junction to moved folder: {err}"));
+                    return;
+                }
+            }
+        };
+
+        if let Ok(target) = std::fs::read_link(from) {
+            if let Err(err) = crate::fs::rename_with_fallback_across_devices(&target, to) {
+                log::error!("Unable to move folder from {target:?} to {to:?}: {err:?}");
+                self.send.send_error(format!("Unable to move folder: {err}"));
+                return;
+            }
+
+            if to != from {
+                _ = std::fs::remove_file(from);
+
+                #[cfg(unix)]
+                if let Err(err) = std::os::unix::fs::symlink(to, from) {
+                    log::error!("Error while linking to moved folder: {err:?}");
+                    self.send.send_error(format!("Error while linking to moved folder: {err}"));
+                    return;
+                }
+                #[cfg(windows)]
+                if let Err(err) = std::os::windows::fs::symlink_dir(to, from) {
+                    log::error!("Error while linking to moved folder: {err:?}");
+                    if let Err(err) = junction::create(to, from) {
+                        log::error!("Error while creating junction to moved folder: {err:?}");
+                        self.send.send_error(format!("Error while creating junction to moved folder: {err}"));
+                        return;
+                    }
+                }
+                #[cfg(not(any(unix, windows)))]
+                compile_error!("Unsupported platform");
+            }
+
+            return;
+        }
+
+        if to != from {
+            if let Err(err) = crate::fs::rename_with_fallback_across_devices(from, to) {
+                log::error!("Unable to move folder: {err:?}");
+                self.send.send_error(format!("Unable to move folder: {err}"));
+                return;
+            }
+
+            #[cfg(unix)]
+            if let Err(err) = std::os::unix::fs::symlink(to, from) {
+                log::error!("Error while linking to moved folder: {err:?}");
+                self.send.send_error(format!("Error while linking to moved folder: {err}"));
+                return;
+            }
+            #[cfg(windows)]
+            if let Err(err) = junction::create(to, from) {
+                log::error!("Error while creating junction to moved folder: {err:?}");
+                self.send.send_error(format!("Error while creating junction to moved folder: {err}"));
+                return;
+            }
+            #[cfg(not(any(unix, windows)))]
+            compile_error!("Unsupported platform");
+        }
+
+        drop(watch_guard);
     }
 
     pub async fn get_login_info(&self, modal_action: &ModalAction, instance_account: Option<Uuid>) -> Option<MinecraftLoginInfo> {
@@ -1464,6 +1568,21 @@ impl BackendState {
             username: profile.name.clone(),
             access_token: Some(access_token),
         })
+    }
+}
+
+pub struct WatchDisableState<'a> {
+    file_watching: &'a mut BackendStateFileWatching,
+    paths: Vec<Arc<Path>>,
+}
+
+impl <'a> Drop for WatchDisableState<'a> {
+    fn drop(&mut self) {
+        for path in self.paths.drain(..) {
+            if let Err(err) = self.file_watching.watcher.watch(&path, notify::RecursiveMode::NonRecursive) {
+                log::error!("Unable to watch filesystem: {:?}", err);
+            }
+        }
     }
 }
 
@@ -1520,6 +1639,21 @@ impl BackendStateFileWatching {
         if canonical != path {
             self.symlink_src_to_links.entry(canonical.clone()).or_default().insert(path.clone());
             self.symlink_link_to_src.insert(path, canonical);
+        }
+    }
+
+    pub fn disable_watching<'a>(&'a mut self, path: &Path) -> WatchDisableState<'a> {
+        let mut paths = Vec::new();
+
+        for watching in self.watching.keys() {
+            if watching.starts_with(path) && self.watcher.unwatch(watching).is_ok() {
+                paths.push(watching.clone());
+            }
+        }
+
+        WatchDisableState {
+            file_watching: self,
+            paths,
         }
     }
 

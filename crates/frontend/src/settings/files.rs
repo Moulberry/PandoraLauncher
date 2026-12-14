@@ -1,5 +1,6 @@
-use std::rc::Rc;
+use std::{cell::RefCell, ffi::OsStr, rc::Rc};
 
+use bridge::message::MessageToBackend;
 use gpui::*;
 
 use crate::{FrontendDirectories, component::path_label::PathLabel, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
@@ -26,27 +27,31 @@ pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
 }
 
 fn create_root_folder_widget(_window: &mut Window, cx: &mut App) -> SettingItemWidget {
-    let root_path = FrontendDirectories::global(cx).root_folder.clone();
-    let path_label = PathLabel::new(root_path, true);
+    let root_path = FrontendDirectories::global(cx).canonical_root_folder.clone();
+    let path_label = RefCell::new(PathLabel::new(root_path.clone(), true));
 
-    SettingItemWidget::Any(Rc::new(move |_, _| {
-        path_label.button("root-folder").on_click(|_, window, cx| {
-            let receiver = cx.prompt_for_paths(PathPromptOptions {
-                files: false,
-                directories: true,
-                multiple: false,
-                prompt: Some("Select New Root Folder".into())
-            });
+    SettingItemWidget::Any(Rc::new(move |_, cx| {
+        let mut path_label = path_label.borrow_mut();
 
+        let root_path = FrontendDirectories::global(cx).canonical_root_folder.clone();
+        if root_path != path_label.path() {
+            *path_label = PathLabel::new(root_path.clone(), true);
+        }
+
+        let root_path = root_path.clone();
+        path_label.button("root-folder").on_click(cx.listener(move |root, _, window, cx| {
+            let receiver = cx.prompt_for_new_path(
+                root_path.parent().unwrap_or(std::path::Path::new(".")),
+                Some(root_path.file_name().and_then(OsStr::to_str).unwrap_or("PandoraLauncher"))
+            );
+
+            let handle = root.backend_handle.clone();
             window.spawn(cx, async move |_| {
-                let Ok(Ok(Some(result))) = receiver.await else {
+                let Ok(Ok(Some(path))) = receiver.await else {
                     return;
                 };
-                let Some(path) = result.first() else {
-                    return;
-                };
-                dbg!(path);
+                handle.send(MessageToBackend::SetLauncherRootFolder(path));
             }).detach();
-        }).into_any_element()
+        })).into_any_element()
     }))
 }

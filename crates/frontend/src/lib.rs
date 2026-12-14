@@ -64,19 +64,20 @@ actions!([Quit, CloseWindow, OpenSettings, Forwards, Backwards, Confirm]);
 pub fn init_launcher_dir(cx: &mut App, launcher_dir: Arc<Path>) {
     InterfaceConfig::init(cx, launcher_dir.join("interface.json").into());
 
-    let theme_folder = launcher_dir.join("themes");
-    _ = gpui_component::ThemeRegistry::watch_dir(theme_folder.clone(), cx, move |cx| {
-        InterfaceConfig::apply_theme(cx, true);
-    });
+    let canonical = launcher_dir.canonicalize().map(Arc::from).unwrap_or_else(|_| launcher_dir.clone());
+
+    let theme_folder = canonical.join("themes");
 
     cx.set_global(FrontendDirectories {
         root_folder: launcher_dir,
+        canonical_root_folder: canonical,
         theme_folder: theme_folder.into(),
     });
 }
 
 pub struct FrontendDirectories {
     pub root_folder: Arc<Path>,
+    pub canonical_root_folder: Arc<Path>,
     pub theme_folder: Arc<Path>,
 }
 

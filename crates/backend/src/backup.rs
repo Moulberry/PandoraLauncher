@@ -1,0 +1,130 @@
+use std::{collections::HashSet, ffi::OsString, fs, io, path::{Path, PathBuf}, sync::Arc};
+
+use crate::BackendState;
+
+/// Copies every instance that isn't running into `folder`, mirroring it so that removed files are removed from the backup too
+pub async fn backup_instances(backend: Arc<BackendState>, folder: PathBuf) {
+    let instances_dir = backend.directories.instances_dir.clone();
+    let canonical_instances_dir = fs::canonicalize(&instances_dir).unwrap_or_else(|_| instances_dir.to_path_buf());
+    if fs::canonicalize(&folder).is_ok_and(|folder| folder.starts_with(&canonical_instances_dir)) {
+        backend.send.send_warning("The backup folder can't be inside the instances folder");
+        return;
+    }
+
+    let running: HashSet<OsString> = backend.instance_state.read().instances.iter()
+        .filter(|instance| !instance.processes.is_empty())
+        .filter_map(|instance| instance.root_path.file_name().map(OsString::from))
+        .collect();
+
+    let result = tokio::task::spawn_blocking(move || -> io::Result<(usize, usize)> {
+        let (mut backed_up, mut skipped) = (0, 0);
+        for entry in fs::read_dir(&instances_dir)? {
+            let entry = entry?;
+            if !entry.file_type()?.is_dir() {
+                continue;
+            }
+            if running.contains(&entry.file_name()) {
+                skipped += 1;
+                continue;
+            }
+            let dest = folder.join(entry.file_name());
+            if dest.exists() && !dest.join("info_v1.json").is_file() {
+                // Never overwrite a folder that isn't an instance backup
+                return Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("{dest:?} already exists and isn't an instance")));
+            }
+            mirror_dir(&entry.path(), &dest)?;
+            backed_up += 1;
+        }
+        Ok((backed_up, skipped))
+    }).await;
+
+    match result {
+        Ok(Ok((backed_up, 0))) => backend.send.send_success(format!("Backed up {backed_up} instances")),
+        Ok(Ok((backed_up, skipped))) => backend.send.send_warning(format!("Backed up {backed_up} instances, skipped {skipped} running instances")),
+        Ok(Err(err)) => backend.send.send_error(format!("Unable to back up instances: {err}")),
+        Err(err) => backend.send.send_error(format!("Unable to back up instances: {err}")),
+    }
+}
+
+/// Copies instances from `folder` that don't exist in the instances folder yet. Existing instances are never overwritten
+pub async fn restore_instances(backend: Arc<BackendState>, folder: PathBuf) {
+    let instances_dir = backend.directories.instances_dir.clone();
+    let temp_dir = backend.directories.temp_dir.clone();
+
+    let result = tokio::task::spawn_blocking(move || -> io::Result<usize> {
+        let mut restored = 0;
+        for entry in fs::read_dir(&folder)? {
+            let entry = entry?;
+            let dest = instances_dir.join(entry.file_name());
+            if !entry.file_type()?.is_dir() || !entry.path().join("info_v1.json").is_file() || dest.exists() {
+                continue;
+            }
+            // Copy to a temporary folder first so the launcher only sees the instance once it's complete
+            let temp = temp_dir.join("restore").join(entry.file_name());
+            _ = fs::remove_dir_all(&temp);
+            mirror_dir(&entry.path(), &temp)?;
+            fs::rename(&temp, &dest)?;
+            restored += 1;
+        }
+        Ok(restored)
+    }).await;
+
+    match result {
+        Ok(Ok(0)) => backend.send.send_info("No missing instances to restore"),
+        Ok(Ok(restored)) => backend.send.send_success(format!("Restored {restored} instances")),
+        Ok(Err(err)) => backend.send.send_error(format!("Unable to restore instances: {err}")),
+        Err(err) => backend.send.send_error(format!("Unable to restore instances: {err}")),
+    }
+}
+
+/// Makes `to` a plain copy of `from`. Unchanged files are skipped, and symlinks and junctions (e.g. synced folders) are left out
+fn mirror_dir(from: &Path, to: &Path) -> io::Result<()> {
+    if to.is_file() {
+        fs::remove_file(to)?;
+    }
+    fs::create_dir_all(to)?;
+
+    let mut copied = HashSet::new();
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        let dest = to.join(entry.file_name());
+
+        if file_type.is_symlink() {
+            continue;
+        } else if file_type.is_dir() {
+            mirror_dir(&entry.path(), &dest)?;
+        } else if file_type.is_file() {
+            let metadata = entry.metadata()?;
+            let unchanged = fs::metadata(&dest).is_ok_and(|existing| {
+                existing.is_file() && existing.len() == metadata.len() && existing.modified().ok() == metadata.modified().ok()
+            });
+            if !unchanged {
+                if dest.is_dir() {
+                    fs::remove_dir_all(&dest)?;
+                }
+                fs::copy(entry.path(), &dest)?;
+                if let Ok(modified) = metadata.modified() {
+                    _ = fs::File::options().write(true).open(&dest).and_then(|file| file.set_modified(modified));
+                }
+            }
+        } else {
+            continue;
+        }
+        copied.insert(entry.file_name());
+    }
+
+    for entry in fs::read_dir(to)? {
+        let entry = entry?;
+        if copied.contains(&entry.file_name()) {
+            continue;
+        }
+        if entry.file_type()?.is_dir() {
+            fs::remove_dir_all(entry.path())?;
+        } else {
+            fs::remove_file(entry.path()).or_else(|_| fs::remove_dir(entry.path()))?;
+        }
+    }
+
+    Ok(())
+}

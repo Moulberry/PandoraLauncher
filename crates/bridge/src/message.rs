@@ -336,6 +336,7 @@ pub enum MessageToBackend {
         group: Arc<str>
     },
     SetLauncherRootFolder(std::path::PathBuf),
+    SetSyncedFolder(std::path::PathBuf),
 }
 
 #[derive(Debug)]

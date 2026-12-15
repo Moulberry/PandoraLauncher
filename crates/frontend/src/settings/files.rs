@@ -1,4 +1,4 @@
-use std::{cell::RefCell, ffi::OsStr, rc::Rc};
+use std::{cell::RefCell, ffi::OsStr, path::{Path, PathBuf}, rc::Rc, sync::Arc};
 
 use bridge::message::MessageToBackend;
 use gpui::*;
@@ -15,7 +15,13 @@ pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
                     SettingItem {
                         title: t::settings::files::root_folder,
                         description: t::settings::files::root_folder_desc,
-                        widget: create_root_folder_widget(window, cx),
+                        widget: create_folder_widget("root-folder", root_folder, MessageToBackend::SetLauncherRootFolder, window, cx),
+                        ..Default::default()
+                    },
+                    SettingItem {
+                        title: t::settings::files::synced_folder,
+                        description: t::settings::files::synced_folder_desc,
+                        widget: create_folder_widget("synced-folder", synced_folder, MessageToBackend::SetSyncedFolder, window, cx),
                         ..Default::default()
                     },
                 ].into(),
@@ -26,23 +32,36 @@ pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
     }
 }
 
-fn create_root_folder_widget(_window: &mut Window, cx: &mut App) -> SettingItemWidget {
-    let root_path = FrontendDirectories::global(cx).canonical_root_folder.clone();
-    let path_label = RefCell::new(PathLabel::new(root_path.clone(), true));
+fn root_folder(cx: &App) -> Arc<Path> {
+    FrontendDirectories::global(cx).canonical_root_folder.clone()
+}
+
+fn synced_folder(cx: &App) -> Arc<Path> {
+    let path = root_folder(cx).join("synced");
+    path.canonicalize().map(Arc::from).unwrap_or_else(|_| path.into())
+}
+
+fn create_folder_widget(
+    id: &'static str,
+    get_path: fn(&App) -> Arc<Path>,
+    message: fn(PathBuf) -> MessageToBackend,
+    _window: &mut Window,
+    cx: &mut App,
+) -> SettingItemWidget {
+    let path_label = RefCell::new(PathLabel::new(get_path(cx), true));
 
     SettingItemWidget::Any(Rc::new(move |_, cx| {
         let mut path_label = path_label.borrow_mut();
 
-        let root_path = FrontendDirectories::global(cx).canonical_root_folder.clone();
-        if root_path != path_label.path() {
-            *path_label = PathLabel::new(root_path.clone(), true);
+        let current_path = get_path(cx);
+        if current_path != path_label.path() {
+            *path_label = PathLabel::new(current_path.clone(), true);
         }
 
-        let root_path = root_path.clone();
-        path_label.button("root-folder").on_click(cx.listener(move |root, _, window, cx| {
+        path_label.button(id).on_click(cx.listener(move |root, _, window, cx| {
             let receiver = cx.prompt_for_new_path(
-                root_path.parent().unwrap_or(std::path::Path::new(".")),
-                Some(root_path.file_name().and_then(OsStr::to_str).unwrap_or("PandoraLauncher"))
+                current_path.parent().unwrap_or(Path::new(".")),
+                current_path.file_name().and_then(OsStr::to_str)
             );
 
             let handle = root.backend_handle.clone();
@@ -50,7 +69,7 @@ fn create_root_folder_widget(_window: &mut Window, cx: &mut App) -> SettingItemW
                 let Ok(Ok(Some(path))) = receiver.await else {
                     return;
                 };
-                handle.send(MessageToBackend::SetLauncherRootFolder(path));
+                handle.send(message(path));
             }).detach();
         })).into_any_element()
     }))

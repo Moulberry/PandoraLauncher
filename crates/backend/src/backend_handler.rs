@@ -1158,10 +1158,12 @@ impl BackendState {
                 _ = channel.send(result);
             },
             MessageToBackend::GetSyncState { channel } => {
-                let result = crate::syncing::get_sync_state(&self.config.lock().get().sync_targets, &mut *self.instance_state.write(), &self.directories);
+                let config = self.config.lock().get().clone();
+                let result = crate::syncing::get_sync_state(&config.sync_targets, &mut *self.instance_state.write(), &self.directories);
 
                 match result {
-                    Ok(state) => {
+                    Ok(mut state) => {
+                        state.sizing_preset = config.sizing_preset;
                         _ = channel.send(state);
                     },
                     Err(error) => {
@@ -1205,6 +1207,9 @@ impl BackendState {
                         set.remove(&target);
                     }
                 });
+            },
+            MessageToBackend::SetSizingPreset { preset } => {
+                self.config.lock().modify(|config| config.sizing_preset = preset);
             },
             MessageToBackend::GetBackendConfiguration { channel } => {
                 _ = channel.send(self.config.lock().get().clone());

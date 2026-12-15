@@ -3,7 +3,7 @@ use std::{collections::HashSet, sync::Arc};
 use bridge::{handle::BackendHandle, message::{MessageToBackend, SyncState}, safe_path::SafePath};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputState}, spinner::Spinner, v_flex, ActiveTheme as _, Disableable, Sizable
+    button::{Button, ButtonGroup, ButtonVariants}, checkbox::Checkbox, h_flex, input::{Input, InputState}, spinner::Spinner, v_flex, ActiveTheme as _, Disableable, Selectable, Sizable
 };
 use once_cell::sync::Lazy;
 use rustc_hash::FxHashSet;
@@ -137,6 +137,30 @@ impl SyncingPage {
     }
 }
 
+impl SyncingPage {
+    fn create_sizing_preset_entry(&self, current: u8, info: Hsla, cx: &mut Context<Self>) -> Div {
+        let labels = [t::instance::sync::sizing_preset_off(), "1".into(), "2".into(), "3".into()];
+        let mut group = ButtonGroup::new("sizing_preset").outline().small();
+        for (index, label) in labels.into_iter().enumerate() {
+            group = group.child(Button::new(("sizing_preset", index)).label(label).selected(current as usize == index));
+        }
+        let group = group.on_click(cx.listener(|page, selected: &Vec<usize>, _, cx| {
+            let Some(preset) = selected.first() else {
+                return;
+            };
+            page.backend_handle.send(MessageToBackend::SetSizingPreset { preset: *preset as u8 });
+            if let Some(sync_state) = &mut page.sync_state {
+                sync_state.sizing_preset = *preset as u8;
+            }
+            cx.notify();
+        }));
+
+        v_flex().gap_1().pl_6()
+            .child(h_flex().gap_2p5().child(t::instance::sync::sizing_preset()).child(group))
+            .child(div().text_sm().text_color(info).child(t::instance::sync::sizing_preset_desc()))
+    }
+}
+
 impl Page for SyncingPage {
     fn controls(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         gpui::Empty
@@ -169,6 +193,7 @@ impl Render for SyncingPage {
             }))
             .child(div().w_full().border_b_1().border_color(cx.theme().border).text_lg().child(t::instance::sync::files()))
             .child(self.create_entry(sync_state, "options.txt".into(), true,  t::instance::sync::targets::options().into(), warning, info, cx))
+            .child(self.create_sizing_preset_entry(sync_state.sizing_preset, info, cx))
             .child(self.create_entry(sync_state, "servers.dat".into(), true, t::instance::sync::targets::servers().into(), warning, info, cx))
             .child(self.create_entry(sync_state, "command_history.txt".into(), true, t::instance::sync::targets::commands().into(), warning, info, cx))
             .child(self.create_entry(sync_state, "hotbar.nbt".into(), true, t::instance::sync::targets::hotbars().into(), warning, info, cx))

@@ -799,9 +799,10 @@ impl BackendState {
         };
 
         if disable {
-            crate::syncing::apply_to_instance(&SyncTargets::default(), &self.directories, path, &mut instances);
+            crate::syncing::apply_to_instance(&SyncTargets::default(), 0, &self.directories, path, &mut instances);
         } else {
-            crate::syncing::apply_to_instance(&self.config.lock().get().sync_targets, &self.directories, path, &mut instances);
+            let config = self.config.lock().get().clone();
+            crate::syncing::apply_to_instance(&config.sync_targets, config.sizing_preset, &self.directories, path, &mut instances);
         }
     }
 

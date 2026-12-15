@@ -247,6 +247,9 @@ pub enum MessageToBackend {
         jvm_flags: Option<InstanceJvmFlagsConfiguration>,
         jvm_binary: Option<InstanceJvmBinaryConfiguration>,
     },
+    SetSizingPreset {
+        preset: u8,
+    },
     SetSyncing {
         target: Arc<str>,
         is_file: bool,
@@ -439,6 +442,7 @@ pub struct SyncState {
     pub sync_folder: Arc<Path>,
     pub targets: BTreeMap<Arc<str>, SyncTargetState>,
     pub total_count: usize,
+    pub sizing_preset: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

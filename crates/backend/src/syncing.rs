@@ -8,7 +8,7 @@ use schema::backend_config::SyncTargets;
 
 use crate::{directories::LauncherDirectories, BackendStateInstances};
 
-pub fn apply_to_instance(sync_targets: &SyncTargets, directories: &LauncherDirectories, dot_minecraft: Arc<Path>, instances: &mut BackendStateInstances) {
+pub fn apply_to_instance(sync_targets: &SyncTargets, sizing_preset: u8, directories: &LauncherDirectories, dot_minecraft: Arc<Path>, instances: &mut BackendStateInstances) {
     _ = std::fs::create_dir_all(&dot_minecraft);
 
     let mut dir_iterator = walkdir::WalkDir::new(&dot_minecraft).into_iter();
@@ -68,7 +68,11 @@ pub fn apply_to_instance(sync_targets: &SyncTargets, directories: &LauncherDirec
         if &**file_target == "options.txt" {
             let fallback = &directories.synced_dir.join("fallback_options.txt");
             let target = dot_minecraft.join("options.txt");
-            let combined = create_combined_options_txt(fallback, &target, instances);
+            let mut values = create_combined_options_txt(fallback, &target, instances);
+            if sizing_preset != 0 {
+                apply_sizing_preset(sizing_preset, directories, &mut values);
+            }
+            let combined = create_options_txt(values);
             _ = crate::fs::write_safe(&fallback, combined.as_bytes());
             _ = crate::fs::write_safe(&target, combined.as_bytes());
         } else if let Some(path) = SafePath::new(file_target) {
@@ -136,7 +140,7 @@ fn find_latest(filename: &SafePath, instances: &mut BackendStateInstances) -> Op
     latest_path
 }
 
-fn create_combined_options_txt(fallback: &Path, current: &Path, instances: &mut BackendStateInstances) -> String {
+fn create_combined_options_txt(fallback: &Path, current: &Path, instances: &mut BackendStateInstances) -> FxHashMap<String, String> {
     let mut values = read_options_txt(fallback);
 
     let mut paths = Vec::new();
@@ -178,7 +182,44 @@ fn create_combined_options_txt(fallback: &Path, current: &Path, instances: &mut 
         }
     }
 
-    create_options_txt(values)
+    values
+}
+
+const SIZING_KEYS: &[&str] = &[
+    "guiScale",
+    "chatScale",
+    "chatWidth",
+    "chatHeightFocused",
+    "chatHeightUnfocused",
+    "chatLineSpacing",
+    "forceUnicodeFont",
+];
+
+/// Sets the sizing keys in `values` from the chosen preset. Presets live in the synced
+/// folder (keys like `2.guiScale`), so all computers share them, while each computer picks
+/// its own preset. Values changed in game since the last launch are saved into the preset first.
+fn apply_sizing_preset(preset: u8, directories: &LauncherDirectories, values: &mut FxHashMap<String, String>) {
+    let presets_path = directories.synced_dir.join("sizing_presets.txt");
+    let last_applied_path = directories.root_launcher_dir.join("sizing_last_applied.txt");
+    let mut presets = read_options_txt(&presets_path);
+    let last_applied = read_options_txt(&last_applied_path);
+    let mut applied = FxHashMap::default();
+
+    for key in SIZING_KEYS {
+        let preset_key = format!("{preset}.{key}");
+        let current = values.get(*key);
+        let changed_in_game = current.is_some() && last_applied.get(*key).is_some_and(|last| Some(last) != current);
+        if let Some(current) = current && (changed_in_game || !presets.contains_key(&preset_key)) {
+            presets.insert(preset_key.clone(), current.clone());
+        }
+        if let Some(value) = presets.get(&preset_key) {
+            values.insert(key.to_string(), value.clone());
+            applied.insert(key.to_string(), value.clone());
+        }
+    }
+
+    _ = crate::fs::write_safe(&presets_path, create_options_txt(presets).as_bytes());
+    _ = crate::fs::write_safe(&last_applied_path, create_options_txt(applied).as_bytes());
 }
 
 fn create_options_txt(values: FxHashMap<String, String>) -> String {
@@ -304,6 +345,7 @@ pub fn get_sync_state(sync_targets: &SyncTargets, instances: &mut BackendStateIn
         sync_folder: directories.synced_dir.clone(),
         targets: entries,
         total_count: total,
+        sizing_preset: 0,
     })
 }
 

@@ -1,6 +1,36 @@
-use std::{collections::HashSet, ffi::OsString, fs, io, path::{Path, PathBuf}, sync::Arc};
+use std::{collections::HashSet, ffi::OsString, fs, io, path::{Path, PathBuf}, sync::{Arc, RwLock}};
+
+use bridge::handle::FrontendHandle;
 
 use crate::BackendState;
+
+/// The backup folder chosen in the settings, used to back up instances automatically after they close
+static BACKUP_FOLDER: RwLock<Option<PathBuf>> = RwLock::new(None);
+
+pub async fn set_backup_folder(backend: Arc<BackendState>, folder: PathBuf) {
+    *BACKUP_FOLDER.write().unwrap() = Some(folder.clone());
+    restore_instances(backend, folder).await;
+}
+
+/// Backs up a single instance once its game has closed, if a backup folder is set
+pub fn backup_after_close(send: &FrontendHandle, instance_dir: &Path) {
+    let Some(folder) = BACKUP_FOLDER.read().unwrap().clone() else {
+        return;
+    };
+    let Some(name) = instance_dir.file_name() else {
+        return;
+    };
+    let dest = folder.join(name);
+    let instance_dir = instance_dir.to_path_buf();
+    let send = send.clone();
+    tokio::task::spawn_blocking(move || {
+        if dest.exists() && !dest.join("info_v1.json").is_file() {
+            send.send_error(format!("Unable to back up instance, {dest:?} already exists and isn't an instance"));
+        } else if let Err(err) = mirror_dir(&instance_dir, &dest) {
+            send.send_error(format!("Unable to back up instance: {err}"));
+        }
+    });
+}
 
 /// Copies every instance that isn't running into `folder`, mirroring it so that removed files are removed from the backup too
 pub async fn backup_instances(backend: Arc<BackendState>, folder: PathBuf) {
@@ -70,7 +100,7 @@ pub async fn restore_instances(backend: Arc<BackendState>, folder: PathBuf) {
     }).await;
 
     match result {
-        Ok(Ok(0)) => backend.send.send_info("No missing instances to restore"),
+        Ok(Ok(0)) => {},
         Ok(Ok(restored)) => backend.send.send_success(format!("Restored {restored} instances")),
         Ok(Err(err)) => backend.send.send_error(format!("Unable to restore instances: {err}")),
         Err(err) => backend.send.send_error(format!("Unable to restore instances: {err}")),

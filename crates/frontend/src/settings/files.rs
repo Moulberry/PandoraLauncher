@@ -117,13 +117,14 @@ fn create_backup_folder_widget(cx: &mut App) -> SettingItemWidget {
             *path_label = current_path.map(|path| PathLabel::new(path, true));
         }
 
-        PathLabel::button_opt(&path_label, "instance-backup-folder").on_click(cx.listener(|_, _, window, cx| {
+        PathLabel::button_opt(&path_label, "instance-backup-folder").on_click(cx.listener(|root, _, window, cx| {
             let receiver = cx.prompt_for_paths(PathPromptOptions {
                 files: false,
                 directories: true,
                 multiple: false,
                 prompt: None,
             });
+            let handle = root.backend_handle.clone();
             window.spawn(cx, async move |cx| {
                 let Ok(Ok(Some(paths))) = receiver.await else {
                     return;
@@ -131,6 +132,7 @@ fn create_backup_folder_widget(cx: &mut App) -> SettingItemWidget {
                 let Some(path) = paths.into_iter().next() else {
                     return;
                 };
+                handle.send(MessageToBackend::SetInstanceBackupFolder(path.clone()));
                 _ = cx.update(|window, cx| {
                     InterfaceConfig::get_mut(cx).instance_backup_folder = Some(path.into());
                     window.refresh();

@@ -567,6 +567,9 @@ impl BackendState {
             }
 
             self.restore_mods_folder_if_stopped(instance);
+            if killed && instance.processes.is_empty() && instance.closing_processes.is_empty() {
+                crate::backup::backup_after_close(&self.send, &instance.root_path);
+            }
             any_process_alive |= !instance.processes.is_empty() || !instance.closing_processes.is_empty();
         }
 

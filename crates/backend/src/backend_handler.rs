@@ -1977,6 +1977,9 @@ impl BackendState {
             },
             MessageToBackend::RestoreInstances(folder) => {
                 tokio::task::spawn(crate::backup::restore_instances(self.clone(), folder));
+            },
+            MessageToBackend::SetInstanceBackupFolder(folder) => {
+                tokio::task::spawn(crate::backup::set_backup_folder(self.clone(), folder));
             }
         }
     }

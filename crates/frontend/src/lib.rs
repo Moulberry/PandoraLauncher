@@ -106,6 +106,10 @@ pub fn start(
         init_launcher_dir(cx, launcher_dir);
 
         t::set_lang(&InterfaceConfig::get(cx).language);
+
+        if let Some(folder) = &InterfaceConfig::get(cx).instance_backup_folder {
+            backend_handle.send(bridge::message::MessageToBackend::SetInstanceBackupFolder(folder.to_path_buf()));
+        }
         InterfaceConfig::apply_theme(cx, false);
 
         cx.set_quit_mode(QuitMode::Explicit);

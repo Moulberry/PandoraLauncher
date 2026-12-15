@@ -4475,7 +4475,7 @@ en = "The folder where files and folders synced across instances are stored.\nCh
 en = "Instance Backup Folder"
 
 [settings.files.instance_backup_folder_desc]
-en = "A folder to back up instances to, such as one in OneDrive.\nPick a folder used only for backups, since instance folders in it get overwritten"
+en = "A folder to back up instances to, such as one in OneDrive. Instances are backed up after their game closes, and missing ones are restored when the launcher starts.\nPick a folder used only for backups, since instance folders in it get overwritten"
 
 [settings.files.instance_backup]
 en = "Back Up Instances"

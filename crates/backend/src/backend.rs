@@ -1526,6 +1526,33 @@ impl BackendState {
         drop(watch_guard);
     }
 
+    pub fn link_folder(&self, from: &Path, to: &Path) {
+        let mut file_watching = self.file_watching.write();
+        let watch_guard = file_watching.disable_watching(from);
+
+        #[cfg(windows)]
+        {
+            _ = junction::delete(from);
+        }
+        if std::fs::remove_dir(from).is_err() {
+            _ = std::fs::remove_file(from);
+        }
+
+        #[cfg(unix)]
+        let result = std::os::unix::fs::symlink(to, from);
+        #[cfg(windows)]
+        let result = junction::create(to, from);
+        #[cfg(not(any(unix, windows)))]
+        compile_error!("Unsupported platform");
+
+        if let Err(err) = result {
+            log::error!("Error while linking to folder: {err:?}");
+            self.send.send_error(format!("Error while linking to folder: {err}"));
+        }
+
+        drop(watch_guard);
+    }
+
     pub async fn get_login_info(&self, modal_action: &ModalAction, instance_account: Option<Uuid>) -> Option<MinecraftLoginInfo> {
         let selected_account_with_name = {
             let mut account_info = self.account_info.write();

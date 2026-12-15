@@ -1950,8 +1950,19 @@ impl BackendState {
                 });
             },
             MessageToBackend::SetSyncedFolder(folder) => {
-                _ = std::fs::create_dir_all(&self.directories.synced_dir);
-                self.relocate_folder(&*self.directories.synced_dir, &folder);
+                let synced_dir = &*self.directories.synced_dir;
+                _ = std::fs::create_dir_all(synced_dir);
+                let is_empty = |path: &std::path::Path| std::fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none());
+                if folder.is_dir() && !is_empty(&folder) {
+                    // The chosen folder already has files (e.g. it's synced from another computer), so use it as is
+                    if is_empty(synced_dir) {
+                        self.link_folder(synced_dir, &folder);
+                    } else {
+                        self.send.send_warning("Unable to use a folder that isn't empty while the current synced folder has files");
+                    }
+                } else {
+                    self.relocate_folder(synced_dir, &folder);
+                }
                 self.send.send(MessageToFrontend::RootFolderChanged {
                     new_path: self.directories.root_launcher_dir.clone()
                 });

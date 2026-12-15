@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+dunce = "1"
 t.workspace = true
 chrono.workspace = true
 ftree.workspace = true

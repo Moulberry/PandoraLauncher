@@ -1948,6 +1948,13 @@ impl BackendState {
                 self.send.send(MessageToFrontend::RootFolderChanged {
                     new_path: self.directories.root_launcher_dir.clone()
                 });
+            },
+            MessageToBackend::SetSyncedFolder(folder) => {
+                _ = std::fs::create_dir_all(&self.directories.synced_dir);
+                self.relocate_folder(&*self.directories.synced_dir, &folder);
+                self.send.send(MessageToFrontend::RootFolderChanged {
+                    new_path: self.directories.root_launcher_dir.clone()
+                });
             }
         }
     }

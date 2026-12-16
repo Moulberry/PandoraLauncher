@@ -795,17 +795,22 @@ impl BackendState {
     pub fn apply_syncing_to_instance(&self, id: InstanceID) {
         let mut instances = self.instance_state.write();
 
-        let (disable, path) = if let Some(instance) = instances.instances.get_mut(id) {
-            (instance.configuration.get().disable_file_syncing, instance.dot_minecraft_path.clone())
+        let (disable, hide_starter_tips, path) = if let Some(instance) = instances.instances.get_mut(id) {
+            let configuration = instance.configuration.get();
+            (configuration.disable_file_syncing, configuration.hide_starter_tips, instance.dot_minecraft_path.clone())
         } else {
             return;
         };
 
         if disable {
-            crate::syncing::apply_to_instance(&SyncTargets::default(), 0, &self.directories, path, &mut instances);
+            crate::syncing::apply_to_instance(&SyncTargets::default(), 0, &self.directories, path.clone(), &mut instances);
         } else {
             let config = self.config.lock().get().clone();
-            crate::syncing::apply_to_instance(&config.sync_targets, config.sizing_preset, &self.directories, path, &mut instances);
+            crate::syncing::apply_to_instance(&config.sync_targets, config.sizing_preset, &self.directories, path.clone(), &mut instances);
+        }
+
+        if hide_starter_tips {
+            crate::syncing::hide_starter_tips(&path);
         }
     }
 

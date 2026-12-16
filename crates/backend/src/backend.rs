@@ -567,6 +567,9 @@ impl BackendState {
             }
 
             self.restore_mods_folder_if_stopped(instance);
+            if killed && instance.processes.is_empty() && instance.closing_processes.is_empty() {
+                crate::backup::backup_after_close(&self.send, &instance.root_path);
+            }
             any_process_alive |= !instance.processes.is_empty() || !instance.closing_processes.is_empty();
         }
 
@@ -792,16 +795,22 @@ impl BackendState {
     pub fn apply_syncing_to_instance(&self, id: InstanceID) {
         let mut instances = self.instance_state.write();
 
-        let (disable, path) = if let Some(instance) = instances.instances.get_mut(id) {
-            (instance.configuration.get().disable_file_syncing, instance.dot_minecraft_path.clone())
+        let (disable, hide_starter_tips, path) = if let Some(instance) = instances.instances.get_mut(id) {
+            let configuration = instance.configuration.get();
+            (configuration.disable_file_syncing, configuration.hide_starter_tips, instance.dot_minecraft_path.clone())
         } else {
             return;
         };
 
         if disable {
-            crate::syncing::apply_to_instance(&SyncTargets::default(), &self.directories, path, &mut instances);
+            crate::syncing::apply_to_instance(&SyncTargets::default(), 0, &self.directories, path.clone(), &mut instances);
         } else {
-            crate::syncing::apply_to_instance(&self.config.lock().get().sync_targets, &self.directories, path, &mut instances);
+            let config = self.config.lock().get().clone();
+            crate::syncing::apply_to_instance(&config.sync_targets, config.sizing_preset, &self.directories, path.clone(), &mut instances);
+        }
+
+        if hide_starter_tips {
+            crate::syncing::hide_starter_tips(&path);
         }
     }
 
@@ -1521,6 +1530,33 @@ impl BackendState {
             }
             #[cfg(not(any(unix, windows)))]
             compile_error!("Unsupported platform");
+        }
+
+        drop(watch_guard);
+    }
+
+    pub fn link_folder(&self, from: &Path, to: &Path) {
+        let mut file_watching = self.file_watching.write();
+        let watch_guard = file_watching.disable_watching(from);
+
+        #[cfg(windows)]
+        {
+            _ = junction::delete(from);
+        }
+        if std::fs::remove_dir(from).is_err() {
+            _ = std::fs::remove_file(from);
+        }
+
+        #[cfg(unix)]
+        let result = std::os::unix::fs::symlink(to, from);
+        #[cfg(windows)]
+        let result = junction::create(to, from);
+        #[cfg(not(any(unix, windows)))]
+        compile_error!("Unsupported platform");
+
+        if let Err(err) = result {
+            log::error!("Error while linking to folder: {err:?}");
+            self.send.send_error(format!("Error while linking to folder: {err}"));
         }
 
         drop(watch_guard);

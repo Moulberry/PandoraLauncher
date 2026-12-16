@@ -4138,6 +4138,16 @@ sv = "Synka options.txt"
 ru = "Синхронизировать настройки Minecraft (options.txt)"
 fr = "Synchroniser le fichier options.txt"
 it = "Sincronizza il file options.txt"
+[instance.starter_tips.label]
+en = "Starter Tips"
+[instance.starter_tips.hide]
+en = "Hide Minecraft's starter tips (\"Move with WASD\" and similar)"
+[instance.sync.sizing_preset]
+en = "Sizing preset on this computer"
+[instance.sync.sizing_preset_off]
+en = "Off"
+[instance.sync.sizing_preset_desc]
+en = "Keeps GUI scale and chat size per computer. Presets sync, the choice doesn't. Changes made in game are saved to the preset on next launch"
 [instance.sync.targets.servers]
 en = "Sync servers.dat"
 tr = "servers.dat dosyasını eşitle"
@@ -4458,6 +4468,30 @@ en = "Root Folder"
 
 [settings.files.root_folder_desc]
 en = "The folder where the launcher stores all its files.\nChanging this may take a long time if there are many files to copy over"
+
+[settings.files.synced_folder]
+en = "Synced Folder"
+
+[settings.files.synced_folder_desc]
+en = "The folder where files and folders synced across instances are stored.\nChanging this may take a long time if there are many files to copy over"
+
+[settings.files.instance_backup_folder]
+en = "Instance Backup Folder"
+
+[settings.files.instance_backup_folder_desc]
+en = "A folder to back up instances to, such as one in OneDrive. Instances are backed up after their game closes, and missing ones are restored when the launcher starts.\nPick a folder used only for backups, since instance folders in it get overwritten"
+
+[settings.files.instance_backup]
+en = "Back Up Instances"
+
+[settings.files.instance_backup_desc]
+en = "Back up copies every instance that isn't running to the backup folder.\nRestore copies instances from the backup folder that are missing here, without overwriting any"
+
+[settings.files.backup_now]
+en = "Back up now"
+
+[settings.files.restore_missing]
+en = "Restore missing"
 
 [settings.appearance]
 en = "Appearance"

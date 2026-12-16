@@ -9,6 +9,7 @@ mod backend_filesystem;
 mod backend_handler;
 mod account;
 mod arcfactory;
+mod backup;
 mod curseforge_manual_download;
 mod directories;
 mod duplicate;

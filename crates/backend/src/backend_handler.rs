@@ -159,6 +159,13 @@ impl BackendState {
                 }
                 self.apply_syncing_to_instance(id);
             },
+            MessageToBackend::SetInstanceHideStarterTips { id, hide_starter_tips } => {
+                if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
+                    instance.configuration.modify(|configuration| {
+                        configuration.hide_starter_tips = hide_starter_tips;
+                    });
+                }
+            },
             MessageToBackend::SetInstanceSandboxing { id, sandbox } => {
                 if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
                     instance.configuration.modify(|configuration| {
@@ -1158,10 +1165,12 @@ impl BackendState {
                 _ = channel.send(result);
             },
             MessageToBackend::GetSyncState { channel } => {
-                let result = crate::syncing::get_sync_state(&self.config.lock().get().sync_targets, &mut *self.instance_state.write(), &self.directories);
+                let config = self.config.lock().get().clone();
+                let result = crate::syncing::get_sync_state(&config.sync_targets, &mut *self.instance_state.write(), &self.directories);
 
                 match result {
-                    Ok(state) => {
+                    Ok(mut state) => {
+                        state.sizing_preset = config.sizing_preset;
                         _ = channel.send(state);
                     },
                     Err(error) => {
@@ -1205,6 +1214,9 @@ impl BackendState {
                         set.remove(&target);
                     }
                 });
+            },
+            MessageToBackend::SetSizingPreset { preset } => {
+                self.config.lock().modify(|config| config.sizing_preset = preset);
             },
             MessageToBackend::GetBackendConfiguration { channel } => {
                 _ = channel.send(self.config.lock().get().clone());
@@ -1948,6 +1960,33 @@ impl BackendState {
                 self.send.send(MessageToFrontend::RootFolderChanged {
                     new_path: self.directories.root_launcher_dir.clone()
                 });
+            },
+            MessageToBackend::SetSyncedFolder(folder) => {
+                let synced_dir = &*self.directories.synced_dir;
+                _ = std::fs::create_dir_all(synced_dir);
+                let is_empty = |path: &std::path::Path| std::fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none());
+                if folder.is_dir() && !is_empty(&folder) {
+                    // The chosen folder already has files (e.g. it's synced from another computer), so use it as is
+                    if is_empty(synced_dir) {
+                        self.link_folder(synced_dir, &folder);
+                    } else {
+                        self.send.send_warning("Unable to use a folder that isn't empty while the current synced folder has files");
+                    }
+                } else {
+                    self.relocate_folder(synced_dir, &folder);
+                }
+                self.send.send(MessageToFrontend::RootFolderChanged {
+                    new_path: self.directories.root_launcher_dir.clone()
+                });
+            },
+            MessageToBackend::BackupInstances(folder) => {
+                tokio::task::spawn(crate::backup::backup_instances(self.clone(), folder));
+            },
+            MessageToBackend::RestoreInstances(folder) => {
+                tokio::task::spawn(crate::backup::restore_instances(self.clone(), folder));
+            },
+            MessageToBackend::SetInstanceBackupFolder(folder) => {
+                tokio::task::spawn(crate::backup::set_backup_folder(self.clone(), folder));
             }
         }
     }

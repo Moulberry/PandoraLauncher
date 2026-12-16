@@ -2264,14 +2264,23 @@ impl LaunchContext {
                 }
             }
 
+            let mut allow_write = vec![
+                self.game_dir.clone(),
+                self.natives_dir.clone().into(),
+                self.synced_dir.clone(),
+                self.assets_root.clone(),
+            ];
+
+            // The synced folder may be a link to a folder elsewhere (e.g. a cloud drive), which also needs access
+            if let Ok(real_synced_dir) = self.synced_dir.canonicalize()
+                && !real_synced_dir.starts_with(&self.synced_dir)
+            {
+                allow_write.push(real_synced_dir.into());
+            }
+
             command.spawn_sandboxed(PandoraSandbox {
                 allow_read,
-                allow_write: vec![
-                    self.game_dir.clone(),
-                    self.natives_dir.clone().into(),
-                    self.synced_dir.clone(),
-                    self.assets_root.clone(),
-                ],
+                allow_write,
                 is_jvm: true,
                 grant_network_access: true,
                 #[cfg(target_os = "linux")]

@@ -4138,6 +4138,16 @@ sv = "Synka options.txt"
 ru = "Синхронизировать настройки Minecraft (options.txt)"
 fr = "Synchroniser le fichier options.txt"
 it = "Sincronizza il file options.txt"
+[instance.starter_tips.label]
+en = "Starter Tips"
+[instance.starter_tips.hide]
+en = "Hide Minecraft's starter tips (\"Move with WASD\" and similar)"
+[instance.sync.sizing_preset]
+en = "Sizing preset on this computer"
+[instance.sync.sizing_preset_off]
+en = "Off"
+[instance.sync.sizing_preset_desc]
+en = "Keeps GUI scale and chat size per computer. Presets sync, the choice doesn't. Changes made in game are saved to the preset on next launch"
 [instance.sync.targets.servers]
 en = "Sync servers.dat"
 tr = "servers.dat dosyasını eşitle"

@@ -109,6 +109,10 @@ pub enum MessageToBackend {
         id: InstanceID,
         disable_file_syncing: bool,
     },
+    SetInstanceHideStarterTips {
+        id: InstanceID,
+        hide_starter_tips: bool,
+    },
     SetInstanceSandboxing {
         id: InstanceID,
         sandbox: bool,
@@ -246,6 +250,9 @@ pub enum MessageToBackend {
         memory: Option<InstanceMemoryConfiguration>,
         jvm_flags: Option<InstanceJvmFlagsConfiguration>,
         jvm_binary: Option<InstanceJvmBinaryConfiguration>,
+    },
+    SetSizingPreset {
+        preset: u8,
     },
     SetSyncing {
         target: Arc<str>,
@@ -440,6 +447,7 @@ pub struct SyncState {
     pub sync_folder: Arc<Path>,
     pub targets: BTreeMap<Arc<str>, SyncTargetState>,
     pub total_count: usize,
+    pub sizing_preset: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

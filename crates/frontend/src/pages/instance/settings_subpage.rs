@@ -39,6 +39,7 @@ pub struct InstanceSettingsSubpage {
     loader_version_latest_string: &'static str,
     update_channel_select_state: Entity<SelectState<NamedDropdown<UpdateChannel>>>,
     disable_file_syncing: bool,
+    hide_starter_tips: bool,
     sandbox_available: bool,
     sandbox: bool,
 
@@ -98,6 +99,7 @@ impl InstanceSettingsSubpage {
         let update_channel = entry.configuration.update_channel;
         let account = entry.configuration.preferred_account;
         let disable_file_syncing = entry.configuration.disable_file_syncing;
+        let hide_starter_tips = entry.configuration.hide_starter_tips;
         let sandbox = entry.configuration.sandbox;
 
         let sandbox_available = if cfg!(target_os = "linux") {
@@ -236,6 +238,7 @@ impl InstanceSettingsSubpage {
             loader_version_latest_string,
             update_channel_select_state,
             disable_file_syncing,
+            hide_starter_tips,
             sandbox_available,
             sandbox,
             memory_override_enabled: memory.enabled,
@@ -890,6 +893,16 @@ impl Render for InstanceSettingsSubpage {
                     page.backend_handle.send(MessageToBackend::SetInstanceDisableFileSyncing {
                         id: page.instance_id,
                         disable_file_syncing: *value
+                    });
+                }))
+            ))
+            .child(crate::labelled(
+                t::instance::starter_tips::label(),
+                Checkbox::new("starter_tips").label(t::instance::starter_tips::hide()).checked(self.hide_starter_tips).on_click(cx.listener(|page, value, _, _| {
+                    page.hide_starter_tips = *value;
+                    page.backend_handle.send(MessageToBackend::SetInstanceHideStarterTips {
+                        id: page.instance_id,
+                        hide_starter_tips: *value
                     });
                 }))
             ))

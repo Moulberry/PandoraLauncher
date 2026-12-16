@@ -75,6 +75,8 @@ pub struct InterfaceConfig {
     pub instance_groups_closed: FxHashSet<SharedString>,
     #[serde(default, deserialize_with = "schema::try_deserialize")]
     pub instance_subpage: InstanceSubpageType,
+    #[serde(default, skip_serializing_if = "schema::skip_if_none", deserialize_with = "schema::try_deserialize")]
+    pub instance_backup_folder: Option<Arc<Path>>,
 
     // Content
     #[serde(default = "schema::default_true", deserialize_with = "schema::try_deserialize")]
@@ -300,6 +302,7 @@ impl Default for InterfaceConfig {
             instance_group_order: Vec::new(),
             instance_groups_closed: Default::default(),
             instance_subpage: Default::default(),
+            instance_backup_folder: None,
             collapse_capes_in_skins_page: false,
             skin_list_sort_desc: false,
             skin_list_show_3d: true,

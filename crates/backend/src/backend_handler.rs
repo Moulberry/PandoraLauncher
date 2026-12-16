@@ -1966,6 +1966,15 @@ impl BackendState {
                 self.send.send(MessageToFrontend::RootFolderChanged {
                     new_path: self.directories.root_launcher_dir.clone()
                 });
+            },
+            MessageToBackend::BackupInstances(folder) => {
+                tokio::task::spawn(crate::backup::backup_instances(self.clone(), folder));
+            },
+            MessageToBackend::RestoreInstances(folder) => {
+                tokio::task::spawn(crate::backup::restore_instances(self.clone(), folder));
+            },
+            MessageToBackend::SetInstanceBackupFolder(folder) => {
+                tokio::task::spawn(crate::backup::set_backup_folder(self.clone(), folder));
             }
         }
     }

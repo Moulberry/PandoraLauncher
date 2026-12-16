@@ -337,6 +337,9 @@ pub enum MessageToBackend {
     },
     SetLauncherRootFolder(std::path::PathBuf),
     SetSyncedFolder(std::path::PathBuf),
+    BackupInstances(std::path::PathBuf),
+    RestoreInstances(std::path::PathBuf),
+    SetInstanceBackupFolder(std::path::PathBuf),
 }
 
 #[derive(Debug)]

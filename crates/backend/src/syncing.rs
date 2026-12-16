@@ -222,6 +222,17 @@ fn apply_sizing_preset(preset: u8, directories: &LauncherDirectories, values: &m
     _ = crate::fs::write_safe(&last_applied_path, create_options_txt(applied).as_bytes());
 }
 
+/// Turns off Minecraft's tutorial toasts ("Move with WASD", "Open your inventory", ...) for one instance
+pub fn hide_starter_tips(dot_minecraft: &Path) {
+    let target = dot_minecraft.join("options.txt");
+    let mut values = read_options_txt(&target);
+    if values.get("tutorialStep").map(String::as_str) == Some("none") {
+        return;
+    }
+    values.insert("tutorialStep".to_string(), "none".to_string());
+    _ = crate::fs::write_safe(&target, create_options_txt(values).as_bytes());
+}
+
 fn create_options_txt(values: FxHashMap<String, String>) -> String {
     let mut options = String::new();
 

@@ -4138,6 +4138,10 @@ sv = "Synka options.txt"
 ru = "Синхронизировать настройки Minecraft (options.txt)"
 fr = "Synchroniser le fichier options.txt"
 it = "Sincronizza il file options.txt"
+[instance.starter_tips.label]
+en = "Starter Tips"
+[instance.starter_tips.hide]
+en = "Hide Minecraft's starter tips (\"Move with WASD\" and similar)"
 [instance.sync.sizing_preset]
 en = "Sizing preset on this computer"
 [instance.sync.sizing_preset_off]

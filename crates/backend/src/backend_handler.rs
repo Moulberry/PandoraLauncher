@@ -159,6 +159,13 @@ impl BackendState {
                 }
                 self.apply_syncing_to_instance(id);
             },
+            MessageToBackend::SetInstanceHideStarterTips { id, hide_starter_tips } => {
+                if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
+                    instance.configuration.modify(|configuration| {
+                        configuration.hide_starter_tips = hide_starter_tips;
+                    });
+                }
+            },
             MessageToBackend::SetInstanceSandboxing { id, sandbox } => {
                 if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
                     instance.configuration.modify(|configuration| {

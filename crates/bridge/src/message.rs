@@ -109,6 +109,10 @@ pub enum MessageToBackend {
         id: InstanceID,
         disable_file_syncing: bool,
     },
+    SetInstanceHideStarterTips {
+        id: InstanceID,
+        hide_starter_tips: bool,
+    },
     SetInstanceSandboxing {
         id: InstanceID,
         sandbox: bool,

@@ -40,17 +40,25 @@ fn create_root_folder_widget(_window: &mut Window, cx: &mut App) -> SettingItemW
 
         let root_path = root_path.clone();
         path_label.button("root-folder").on_click(cx.listener(move |root, _, window, cx| {
-            let receiver = cx.prompt_for_new_path(
-                root_path.parent().unwrap_or(std::path::Path::new(".")),
-                Some(root_path.file_name().and_then(OsStr::to_str).unwrap_or("PandoraLauncher"))
-            );
+            let receiver = cx.prompt_for_paths(PathPromptOptions {
+                files: false,
+                directories: true,
+                multiple: false,
+                prompt: Some("Select Root Folder".into())
+            });
+            /*
+            root_path.parent().unwrap_or(std::path::Path::new(".")),
+            Some(root_path.file_name().and_then(OsStr::to_str).unwrap_or("PandoraLauncher")) */
 
             let handle = root.backend_handle.clone();
             window.spawn(cx, async move |_| {
                 let Ok(Ok(Some(path))) = receiver.await else {
                     return;
                 };
-                handle.send(MessageToBackend::SetLauncherRootFolder(path));
+                let Some(path) = path.first() else {
+                    return;
+                };
+                handle.send(MessageToBackend::SetLauncherRootFolder(path.clone()));
             }).detach();
         })).into_any_element()
     }))

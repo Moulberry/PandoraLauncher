@@ -1429,8 +1429,16 @@ impl BackendState {
         if canonical_from == to {
             return;
         }
+        if from.starts_with(to) {
+            self.send.send_warning("Unable to relocate to parent of source folder");
+            return;
+        }
         if to.starts_with(&canonical_from) {
             self.send.send_warning("Unable to relocate to child of source folder");
+            return;
+        }
+        if to != from && to.starts_with(&from) {
+            self.send.send_warning("Unable to relocate to child of default folder");
             return;
         }
 
@@ -1442,7 +1450,7 @@ impl BackendState {
             return;
         }
 
-        if let Err(err) = std::fs::remove_dir(&to) && err.kind() != std::io::ErrorKind::NotFound {
+        if to != from && let Err(err) = std::fs::remove_dir(&to) && err.kind() != std::io::ErrorKind::NotFound {
             self.send.send_warning(format!("Cannot relocate folder: {err}"));
             return;
         }
@@ -1452,6 +1460,10 @@ impl BackendState {
 
         #[cfg(windows)]
         if let Ok(target) = junction::get_target(from) {
+            if to == from {
+                _ = junction::delete(to);
+            }
+
             if let Err(err) = crate::fs::rename_with_fallback_across_devices(&target, to) {
                 log::error!("Unable to move files from {target:?} to {to:?}: {err:?}");
                 self.send.send_error(format!("Unable to move files: {err}"));
@@ -1469,6 +1481,10 @@ impl BackendState {
         };
 
         if let Ok(target) = std::fs::read_link(from) {
+            if to == from {
+                _ = std::fs::remove_file(from);
+            }
+
             if let Err(err) = crate::fs::rename_with_fallback_across_devices(&target, to) {
                 log::error!("Unable to move folder from {target:?} to {to:?}: {err:?}");
                 self.send.send_error(format!("Unable to move folder: {err}"));

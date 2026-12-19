@@ -1,7 +1,7 @@
-use std::{path::Path, sync::Arc};
+use std::sync::Arc;
 
 use bridge::{
-    install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath, InstallTarget}, instance::{ContentType, InstanceContentSummary, InstanceID}, meta::MetadataRequest
+    install::{ContentDownload, ContentInstall, ContentInstallFile, InstallTarget}, instance::{ContentType, InstanceContentSummary, InstanceID, InstancePath}, meta::MetadataRequest
 };
 use gpui::{prelude::*, *};
 use gpui_component::{
@@ -202,7 +202,7 @@ struct ChangeVersionDialog {
     content_source: ContentSource,
     version_label: SharedString,
     installed_sha1: Arc<str>,
-    installed_path: Arc<Path>,
+    installed_path: InstancePath,
     enabled: bool,
     updating: Arc<Mutex<FxHashSet<u64>>>,
     content_list: Entity<ListState<ContentListDelegate>>,
@@ -270,7 +270,7 @@ pub fn open(
         content_source: summary.content_source.clone(),
         version_label,
         installed_sha1,
-        installed_path: summary.path.clone(),
+        installed_path: summary.instance_path(),
         enabled: summary.enabled,
         updating,
         content_list,
@@ -655,14 +655,18 @@ impl ChangeVersionDialog {
                                 return;
                             }
 
-                            let mut path = installed_path.with_file_name(&*file.filename);
+                            let Some(mut path) = installed_path.with_file_name(&*file.filename) else {
+                                let warning = t::instance::content::install::invalid_filename();
+                                window.push_notification((NotificationType::Error, warning), cx);
+                                return;
+                            };
                             if !enabled {
-                                path.add_extension("disabled");
+                                path = path.with_added_extension("disabled");
                             }
 
                             ContentInstallFile {
                                 replace_old: Some(installed_path.clone()),
-                                path: ContentInstallPath::Raw(path.into()),
+                                path: path.into(),
                                 download: ContentDownload::Url {
                                     url: file.url.clone(),
                                     sha1: hash,
@@ -691,14 +695,18 @@ impl ChangeVersionDialog {
                                 return;
                             };
 
-                            let mut path = installed_path.with_file_name(&*file.file_name);
+                            let Some(mut path) = installed_path.with_file_name(&*file.file_name) else {
+                                let warning = t::instance::content::install::invalid_filename();
+                                window.push_notification((NotificationType::Error, warning), cx);
+                                return;
+                            };
                             if !enabled {
-                                path.add_extension("disabled");
+                                path = path.with_added_extension("disabled");
                             }
 
                             ContentInstallFile {
                                 replace_old: Some(installed_path.clone()),
-                                path: ContentInstallPath::Raw(path.into()),
+                                path: path.into(),
                                 download: ContentDownload::Url {
                                     url,
                                     sha1: hash,

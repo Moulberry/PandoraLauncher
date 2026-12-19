@@ -1,12 +1,11 @@
 use std::{cmp::Ordering, sync::Arc};
 
-use bridge::{install::{ContentDownload, ContentInstall, ContentInstallFile, InstallTarget}, instance::InstanceID, meta::MetadataRequest, safe_path::SafePath};
+use bridge::{install::{ContentDownload, ContentInstall, ContentInstallFile, InstallTarget}, instance::{InstanceID, InstancePath}, meta::MetadataRequest, safe_path::SafePath};
 use enumset::EnumSet;
 use gpui::{prelude::*, *};
 use gpui_component::{
     button::{Button, ButtonVariants}, checkbox::Checkbox, dialog::Dialog, h_flex, notification::NotificationType, select::{SearchableVec, Select, SelectItem, SelectState}, spinner::Spinner, v_flex, IndexPath, WindowExt
 };
-use relative_path::RelativePath;
 use rustc_hash::{FxHashMap, FxHashSet};
 use schema::{
     content::{ContentInstallReason, ContentSource}, loader::Loader, modrinth::{
@@ -405,20 +404,24 @@ impl InstallDialog {
                         .find(|file| file.primary)
                         .unwrap_or(selected_mod_version.files.first().unwrap());
 
-                    let path = match this.project_type {
-                        ModrinthProjectType::Mod => RelativePath::new("mods").join(&*install_file.filename),
-                        ModrinthProjectType::Modpack => RelativePath::new("mods").join(&*install_file.filename),
-                        ModrinthProjectType::Resourcepack => RelativePath::new("resourcepacks").join(&*install_file.filename),
-                        ModrinthProjectType::Shader => RelativePath::new("shaderpacks").join(&*install_file.filename),
+                    let content_folder = match this.project_type {
+                        ModrinthProjectType::Mod => bridge::instance::ContentFolder::Mods,
+                        ModrinthProjectType::Modpack => bridge::instance::ContentFolder::Mods,
+                        ModrinthProjectType::Resourcepack => bridge::instance::ContentFolder::ResourcePacks,
+                        ModrinthProjectType::Shader => bridge::instance::ContentFolder::Shaders,
                         ModrinthProjectType::Other => {
                             window.push_notification((NotificationType::Error, t::instance::content::install::unable_install_other()), cx);
                             return;
                         },
                     };
 
-                    let Some(path) = SafePath::from_relative_path(&path) else {
+                    let Some(relative_path_in_content_folder) = SafePath::new(&*install_file.filename) else {
                         window.push_notification((NotificationType::Error, t::instance::content::install::invalid_filename()), cx);
                         return;
+                    };
+                    let path = InstancePath::InContentFolder {
+                        folder: content_folder,
+                        path: relative_path_in_content_folder
                     };
 
                     let loader = if let Some(loader) = this.target_loader {
@@ -443,7 +446,7 @@ impl InstallDialog {
                         for dep in required_dependencies.iter() {
                             files.push(ContentInstallFile {
                                 replace_old: None,
-                                path: bridge::install::ContentInstallPath::Automatic,
+                                path: bridge::install::ContentInstallPath::automatic(),
                                 download: ContentDownload::Modrinth {
                                     project_id: dep.project_id.clone().unwrap(),
                                     version_id: dep.version_id.clone(),
@@ -464,7 +467,7 @@ impl InstallDialog {
 
                     files.push(ContentInstallFile {
                         replace_old: None,
-                        path: bridge::install::ContentInstallPath::Safe(path),
+                        path: path.into(),
                         download: ContentDownload::Url {
                             url: install_file.url.clone(),
                             sha1: hash,

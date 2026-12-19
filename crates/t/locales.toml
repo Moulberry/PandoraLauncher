@@ -4450,6 +4450,15 @@ tr = "Başlatıcıdaki sunucu adreslerini gizle"
 ru = "Скрывать адреса серверов в лаунчере"
 hu = "Szerver IP-címek elrejtése az indítóban"
 
+[settings.files]
+en = "Files"
+
+[settings.files.root_folder]
+en = "Root Folder"
+
+[settings.files.root_folder_desc]
+en = "The folder where the launcher stores all its files.\nChanging this may take a long time if there are many files to copy over"
+
 [settings.appearance]
 en = "Appearance"
 tr = "Görünüm"

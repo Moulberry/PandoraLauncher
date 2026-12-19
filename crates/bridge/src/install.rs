@@ -1,9 +1,9 @@
-use std::{path::{Path, PathBuf}, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
 use schema::{content::{ContentInstallReason, ContentSource}, loader::Loader};
 use ustr::Ustr;
 
-use crate::{instance::{InstanceID, ModpackFilePath}, safe_path::SafePath};
+use crate::{instance::{ContentFolder, InstanceID, InstancePath}, safe_path::SafePath};
 
 #[derive(Debug, Clone)]
 pub enum InstallTarget {
@@ -24,15 +24,37 @@ pub struct ContentInstall {
 
 #[derive(Debug, Clone)]
 pub enum ContentInstallPath {
-    Raw(Arc<Path>),
-    Safe(SafePath),
-    ModpackFilePath(ModpackFilePath),
-    Automatic,
+    InDotMinecraft(SafePath),
+    InContentFolder {
+        folder: Option<ContentFolder>,
+        path: Option<SafePath>,
+    }
+}
+
+impl ContentInstallPath {
+    pub fn automatic() -> Self {
+        Self::InContentFolder {
+            folder: None,
+            path: None
+        }
+    }
+}
+
+impl From<InstancePath> for ContentInstallPath {
+    fn from(value: InstancePath) -> Self {
+        match value {
+            InstancePath::InDotMinecraft(safe_path) => ContentInstallPath::InDotMinecraft(safe_path),
+            InstancePath::InContentFolder { folder, path } => ContentInstallPath::InContentFolder {
+                folder: Some(folder),
+                path: Some(path)
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
 pub struct ContentInstallFile {
-    pub replace_old: Option<Arc<Path>>,
+    pub replace_old: Option<InstancePath>,
     pub path: ContentInstallPath,
     pub download: ContentDownload,
     pub content_source: ContentSource,

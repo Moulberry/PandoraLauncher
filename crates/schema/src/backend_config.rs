@@ -23,6 +23,9 @@ pub struct BackendConfig {
     /// Sizing preset used on this computer (0 = off, 1-3 = preset). Not synced.
     #[serde(default, skip_serializing_if = "crate::skip_if_default", deserialize_with = "crate::try_deserialize")]
     pub sizing_preset: u8,
+    /// Instances deleted on this computer, so they aren't restored from the backup folder again. Not synced.
+    #[serde(default, skip_serializing_if = "crate::skip_if_default", deserialize_with = "crate::try_deserialize")]
+    pub deleted_instances: BTreeSet<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize, Clone, PartialEq, Eq)]

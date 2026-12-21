@@ -9,7 +9,15 @@ static BACKUP_FOLDER: RwLock<Option<PathBuf>> = RwLock::new(None);
 
 pub async fn set_backup_folder(backend: Arc<BackendState>, folder: PathBuf) {
     *BACKUP_FOLDER.write().unwrap() = Some(folder.clone());
-    restore_instances(backend, folder).await;
+    restore_instances(backend, folder, false).await;
+}
+
+/// Remembers that the instance folder `instance_dir` was deleted or renamed on this computer, so it isn't restored from the backup folder on the next start
+pub fn mark_deleted(backend: &BackendState, instance_dir: &Path) {
+    if let Some(name) = instance_dir.file_name() {
+        let name = name.to_string_lossy().into_owned();
+        backend.config.lock().modify(|config| _ = config.deleted_instances.insert(name));
+    }
 }
 
 /// Backs up a single instance once its game has closed, if a backup folder is set
@@ -76,17 +84,26 @@ pub async fn backup_instances(backend: Arc<BackendState>, folder: PathBuf) {
     }
 }
 
-/// Copies instances from `folder` that don't exist in the instances folder yet. Existing instances are never overwritten
-pub async fn restore_instances(backend: Arc<BackendState>, folder: PathBuf) {
+/// Copies instances from `folder` that don't exist in the instances folder yet. Existing instances are never overwritten.
+/// Instances deleted on this computer are only brought back when `include_deleted` is set (the restore button)
+pub async fn restore_instances(backend: Arc<BackendState>, folder: PathBuf, include_deleted: bool) {
     let instances_dir = backend.directories.instances_dir.clone();
     let temp_dir = backend.directories.temp_dir.clone();
+    let deleted = backend.config.lock().get().deleted_instances.clone();
 
-    let result = tokio::task::spawn_blocking(move || -> io::Result<usize> {
+    let result = tokio::task::spawn_blocking(move || -> io::Result<(usize, Vec<String>)> {
         let mut restored = 0;
+        let mut no_longer_deleted = Vec::new();
         for entry in fs::read_dir(&folder)? {
             let entry = entry?;
+            let name = entry.file_name().to_string_lossy().into_owned();
             let dest = instances_dir.join(entry.file_name());
-            if !entry.file_type()?.is_dir() || !entry.path().join("info_v1.json").is_file() || dest.exists() {
+            if deleted.contains(&name) && dest.exists() {
+                // An instance with this name was made again, so it's no longer deleted
+                no_longer_deleted.push(name);
+                continue;
+            }
+            if !entry.file_type()?.is_dir() || !entry.path().join("info_v1.json").is_file() || dest.exists() || (deleted.contains(&name) && !include_deleted) {
                 continue;
             }
             // Copy to a temporary folder first so the launcher only sees the instance once it's complete
@@ -95,13 +112,24 @@ pub async fn restore_instances(backend: Arc<BackendState>, folder: PathBuf) {
             mirror_dir(&entry.path(), &temp)?;
             fs::rename(&temp, &dest)?;
             restored += 1;
+            if deleted.contains(&name) {
+                no_longer_deleted.push(name);
+            }
         }
-        Ok(restored)
+        Ok((restored, no_longer_deleted))
     }).await;
 
+    if let Ok(Ok((_, no_longer_deleted))) = &result && !no_longer_deleted.is_empty() {
+        backend.config.lock().modify(|config| {
+            for name in no_longer_deleted {
+                config.deleted_instances.remove(name);
+            }
+        });
+    }
+
     match result {
-        Ok(Ok(0)) => {},
-        Ok(Ok(restored)) => backend.send.send_success(format!("Restored {restored} instances")),
+        Ok(Ok((0, _))) => {},
+        Ok(Ok((restored, _))) => backend.send.send_success(format!("Restored {restored} instances")),
         Ok(Err(err)) => backend.send.send_error(format!("Unable to restore instances: {err}")),
         Err(err) => backend.send.send_error(format!("Unable to restore instances: {err}")),
     }

@@ -97,6 +97,8 @@ impl BackendState {
                     let result = std::fs::remove_dir_all(&instance.root_path);
                     if let Err(err) = result {
                         self.send.send_error(format!("Unable to delete instance folder: {}", err));
+                    } else {
+                        crate::backup::mark_deleted(self, &instance.root_path);
                     }
                 }
             },
@@ -1983,7 +1985,7 @@ impl BackendState {
                 tokio::task::spawn(crate::backup::backup_instances(self.clone(), folder));
             },
             MessageToBackend::RestoreInstances(folder) => {
-                tokio::task::spawn(crate::backup::restore_instances(self.clone(), folder));
+                tokio::task::spawn(crate::backup::restore_instances(self.clone(), folder, true));
             },
             MessageToBackend::SetInstanceBackupFolder(folder) => {
                 tokio::task::spawn(crate::backup::set_backup_folder(self.clone(), folder));

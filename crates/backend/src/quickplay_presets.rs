@@ -466,7 +466,7 @@ pub async fn resolve_installs(preset: QuickplayPreset, minecraft_version: Ustr, 
             },
             ModrinthProjectInstall::Resolved(version_id) => Some(ContentInstallFile {
                 replace_old: None,
-                path: ContentInstallPath::Automatic,
+                path: ContentInstallPath::automatic(),
                 download: ContentDownload::Modrinth {
                     project_id: project_id.clone(),
                     version_id: Some(version_id.clone()),

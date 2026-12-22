@@ -317,7 +317,7 @@ impl Default for InterfaceConfig {
 }
 
 fn default_background_opacity() -> i32 {
-    35
+    15
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -393,6 +393,14 @@ impl InterfaceConfig {
             &mut holder.config
         } else {
             &mut cx.global_mut::<InterfaceConfigHolder>().config
+        }
+    }
+
+    pub fn bg_opacity(&self) -> f32 {
+        if self.background_image.is_none() {
+            1.0
+        } else {
+            ((1.0 - self.background_opacity as f32 / 100.0).powi(4) + 0.4) / 1.4
         }
     }
 }

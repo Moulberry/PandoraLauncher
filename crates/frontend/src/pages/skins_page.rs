@@ -173,8 +173,9 @@ impl Page for SkinsPage {
 impl Render for SkinsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
-        let secondary = theme.secondary;
-        let secondary_hover = theme.secondary_hover;
+        let button_bg = theme.tokens.button.background;
+        let button_hover_bg = theme.tokens.button_hover.background;
+        let button_border = theme.input;
         let radius = theme.radius;
         let list_active = theme.list_active;
         let list_active_border = theme.list_active_border;
@@ -345,11 +346,7 @@ impl Render for SkinsPage {
                         let cape_buttons = capes.iter().enumerate().map(|(i, cape)| {
                             let selected = self.selected_cape.as_ref().map(|(id, _)| *id) == Some(cape.id);
                             let active = self.active_cape.as_ref().map(|(id, _)| *id) == Some(cape.id);
-                            let padding = if selected {
-                                px(7.0)
-                            } else {
-                                px(8.0)
-                            };
+                            let padding = px(7.0);
                             let button = v_flex()
                                 .gap_1()
                                 .size(px(144.0))
@@ -361,15 +358,16 @@ impl Render for SkinsPage {
                                 .items_center()
                                 .justify_center()
                                 .p(padding)
+                                .pt_0()
                                 .when_else(selected, |this| {
                                     this.bg(list_active)
-                                        .pt_0()
                                         .border_1()
                                         .border_color(list_active_border)
                                 }, |this| {
-                                    this.bg(secondary)
-                                        .pt_px()
-                                        .hover(|style| style.bg(secondary_hover))
+                                    this.bg(button_bg)
+                                        .border_1()
+                                        .border_color(button_border)
+                                        .hover(|style| style.bg(button_hover_bg))
                                 })
                                 .when(active, |this| {
                                     this.child(Icon::new(PandoraIcon::Flag).absolute().right(padding).bottom(padding))
@@ -636,8 +634,10 @@ impl Render for SkinsPage {
                             .border_1()
                             .border_color(list_active_border)
                     }, |this| {
-                        this.bg(secondary)
-                            .hover(|style| style.bg(secondary_hover))
+                        this.bg(button_bg)
+                            .border_1()
+                            .border_color(button_border)
+                            .hover(|style| style.bg(button_hover_bg))
                     })
                     .child(skin_child)
                     .when_else(active, |this| {

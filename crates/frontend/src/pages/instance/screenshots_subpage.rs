@@ -15,7 +15,7 @@ use rustc_hash::FxHashSet;
 use schema::unique_bytes::UniqueBytes;
 
 use crate::{
-    entity::{DataEntities, instance::InstanceEntry}, icon::PandoraIcon, png_render_cache,
+    entity::{DataEntities, instance::InstanceEntry}, icon::PandoraIcon, interface_config::InterfaceConfig, png_render_cache
 };
 
 pub struct InstanceScreenshotsSubpage {
@@ -270,10 +270,12 @@ impl Render for InstanceScreenshotsSubpage {
         }
 
         let theme = cx.theme();
+        let bg_opacity = InterfaceConfig::get(cx).bg_opacity();
         let radius = theme.radius;
         let border = theme.border;
         let input = theme.input;
         let transparent = theme.transparent;
+        let bg = theme.group_box.opacity(bg_opacity * 0.4);
         let cards = screenshots.iter().enumerate().map(|(index, screenshot)| {
             let thumb: AnyElement = match self.thumbs.get(&screenshot.path).map(|loaded| &loaded.image) {
                 Some(Some(bytes)) => png_render_cache::render(bytes.clone(), cx)
@@ -308,6 +310,7 @@ impl Render for InstanceScreenshotsSubpage {
                 .rounded(radius)
                 .border_1()
                 .border_color(border)
+                .bg(bg)
                 .hover(|style| style.bg(input.mix_oklab(transparent, 0.5)))
                 .on_click(cx.listener({
                     let path = path.clone();

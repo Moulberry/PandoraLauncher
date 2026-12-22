@@ -89,10 +89,11 @@ impl InstanceList {
 
     pub fn render_cards(&self, cx: &mut App) -> AnyElement {
         let mut by_group = IndexMap::<Option<Arc<str>>, Vec<Div>>::default();
+        let bg_opacity = InterfaceConfig::get(cx).bg_opacity();
 
         for item in &self.items {
             let group = item.configuration.group.clone();
-            let rendered = self.render_card(item, cx);
+            let rendered = self.render_card(item, cx, bg_opacity);
             by_group.entry(group).or_default().push(rendered);
         }
 
@@ -228,7 +229,7 @@ impl InstanceList {
             .into_any_element()
     }
 
-    fn render_card(&self, item: &InstanceEntry, cx: &mut App) -> Div {
+    fn render_card(&self, item: &InstanceEntry, cx: &mut App, bg_opacity: f32) -> Div {
         let index = item.id.index;
         let loader_and_version = format!(
             "{} {}",
@@ -280,6 +281,7 @@ impl InstanceList {
             .min_w_64()
             .border_1()
             .border_color(theme.border)
+            .bg(theme.group_box.opacity(bg_opacity * 0.4))
             .rounded(theme.radius_lg)
             .child(div().absolute().right_2().top_2().child(menu))
             .child(h_flex()

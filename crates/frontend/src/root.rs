@@ -134,17 +134,16 @@ impl Render for LauncherRoot {
             .into_any_element();
 
         if let Some(path) = config.background_image.as_deref() {
+            let opacity = config.background_opacity as f32 / 100.0;
             let image = img(ImageSource::from(PathBuf::from(path)))
                 .size_full()
                 .absolute()
-                .inset_0()
-                .object_fit(ObjectFit::Cover)
-                .opacity(config.background_opacity as f32 / 100.0);
+                .object_fit(ObjectFit::Cover);
             v_flex()
                 .relative()
                 .size_full()
                 .child(image)
-                .child(v_flex().size_full().absolute().inset_0().bg(cx.theme().background.opacity(0.66)).child(content))
+                .child(v_flex().size_full().absolute().bg(cx.theme().background.opacity(1.0 - opacity)).child(content))
                 .into_any_element()
         } else {
             content

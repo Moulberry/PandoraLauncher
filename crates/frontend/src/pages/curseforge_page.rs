@@ -458,6 +458,7 @@ impl CurseforgeSearchPage {
 
     fn render_items(&mut self, visible_range: Range<usize>, _window: &mut Window, cx: &mut Context<Self>) -> Vec<Div> {
         let theme = cx.theme();
+        let bg_opacity = InterfaceConfig::get(cx).bg_opacity();
         let mut should_load_more = false;
         let items = visible_range
             .map(|index| {
@@ -626,7 +627,7 @@ impl CurseforgeSearchPage {
                     .py_2()
                     .gap_4()
                     .h_32()
-                    .bg(theme.background)
+                    .bg(theme.group_box.opacity(bg_opacity * 0.4))
                     .border_color(theme.border)
                     .border_1()
                     .size_full()
@@ -792,13 +793,20 @@ impl Render for CurseforgeSearchPage {
         }
 
         let theme = cx.theme();
+        let bg_opacity = InterfaceConfig::get(cx).bg_opacity();
         let content = v_flex()
             .size_full()
             .gap_3()
             .p_3()
             .pl_0()
             .child(top_bar)
-            .child(div().size_full().rounded_lg().border_1().border_color(theme.border).child(list));
+            .child(div()
+                .size_full()
+                .rounded_lg()
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.group_box.opacity(bg_opacity * 0.4))
+                .child(list));
 
         let disabled_color = cx.theme().button_foreground.opacity(0.5);
         let selection_button = |id: &'static str, selected: bool| -> Button {

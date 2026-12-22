@@ -742,8 +742,10 @@ impl InstanceSettingsSubpage {
 
 impl Render for InstanceSettingsSubpage {
     fn render(&mut self, _window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
-        let theme_radius = cx.theme().radius;
-        let theme_border = cx.theme().border;
+        let theme = cx.theme();
+        let theme_radius = theme.radius;
+        let theme_border = theme.border;
+        let background = theme.group_box.opacity(InterfaceConfig::get(cx).bg_opacity() * 0.4);
 
         let header = h_flex()
             .gap_3()
@@ -1220,6 +1222,7 @@ impl Render for InstanceSettingsSubpage {
                 .border_1()
                 .rounded(theme_radius)
                 .border_color(theme_border)
+                .bg(background)
                 .child(sections)
             )
     }

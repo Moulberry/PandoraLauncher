@@ -49,7 +49,7 @@ pub fn use_discrete_gpu(command: &mut command::PandoraCommand) -> std::io::Resul
         command.env("__NV_PRIME_RENDER_OFFLOAD", "1");
         command.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia");
         command.env("__VK_LAYER_NV_optimus", "NVIDIA_only");
-    } else if let Some(id) = best_gpu.render.property_value("ID_PATH_TAG") && false {
+    } else if let Some(id) = best_gpu.render.property_value("ID_PATH_TAG") {
         log::info!("Setting DRI_PRIME to {:?}", id);
         command.env("DRI_PRIME", id.to_os_string());
     } else {

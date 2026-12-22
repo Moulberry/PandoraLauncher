@@ -49,9 +49,44 @@ pub fn use_discrete_gpu(command: &mut command::PandoraCommand) -> std::io::Resul
         command.env("__NV_PRIME_RENDER_OFFLOAD", "1");
         command.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia");
         command.env("__VK_LAYER_NV_optimus", "NVIDIA_only");
-    } else if let Some(id) = best_gpu.render.property_value("ID_PATH_TAG") {
+    } else if let Some(id) = best_gpu.render.property_value("ID_PATH_TAG") && false {
         log::info!("Setting DRI_PRIME to {:?}", id);
         command.env("DRI_PRIME", id.to_os_string());
+    } else {
+        log::info!("ID_PATH_TAG is missing, calculating ourselves...");
+
+        let mut curr = Some(best_gpu.render);
+        while let Some(device) = curr {
+            if device.subsystem() == Some(OsStr::new("pci")) {
+                if let Some(syspath) = device.sysname().to_str() {
+                    let mut path = format!("pci-");
+
+                    // https://github.com/systemd/systemd/blob/35674ca117a0d2ddf6423428348a6b1901b4d4ce/src/udev/udev-builtin-path_id.c#L653-L674
+                    let mut needs_underscore = false;
+                    let mut can_add_underscore = false;
+                    for character in syspath.chars() {
+                        if character.is_ascii_alphanumeric() || character == '-' {
+                            if needs_underscore {
+                                needs_underscore = false;
+                                path.push('_');
+                            }
+                            path.push(character);
+                            can_add_underscore = true;
+                            continue;
+                        }
+
+                        needs_underscore = can_add_underscore;
+                    }
+
+                    log::info!("Setting DRI_PRIME to {:?}", &path);
+                    command.env("DRI_PRIME", path);
+                } else {
+                    log::warn!("Unable to convert sysname to str: {:?}", device.sysname());
+                }
+                break;
+            }
+            curr = device.parent();
+        }
     }
 
     let vk_driver = match best_gpu.driver {

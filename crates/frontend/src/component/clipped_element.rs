@@ -52,10 +52,13 @@ impl Element for AnimatedClippedElement {
         cx: &mut gpui::App,
     ) -> (gpui::LayoutId, Self::RequestLayoutState) {
         let previous = window.with_element_state(global_id.unwrap(), |previous, _| {
-            (previous.clone(), previous.unwrap_or(AnimatedClippedState {
-                last_amount: if self.open { 1.0 } else { 0.0 },
-                height: Pixels::ZERO,
-            }))
+            (
+                previous.clone(),
+                previous.unwrap_or(AnimatedClippedState {
+                    last_amount: if self.open { 1.0 } else { 0.0 },
+                    height: Pixels::ZERO,
+                }),
+            )
         });
 
         let mut style = Style::default();
@@ -78,49 +81,43 @@ impl Element for AnimatedClippedElement {
         window: &mut gpui::Window,
         cx: &mut gpui::App,
     ) -> Self::PrepaintState {
-        let available_space = Size::new(
-            AvailableSpace::Definite(bounds.size.width),
-            AvailableSpace::MinContent
-        );
+        let available_space = Size::new(AvailableSpace::Definite(bounds.size.width), AvailableSpace::MinContent);
         let mut element = (self.element.take().unwrap())(*last_amount);
         let size = element.layout_as_root(available_space, window, cx);
 
-        let should_render = window.with_element_state(global_id.unwrap(), |previous: Option<AnimatedClippedState>, window| {
-            let mut previous = previous.unwrap();
-            let mut force_animation_frame = false;
+        let should_render =
+            window.with_element_state(global_id.unwrap(), |previous: Option<AnimatedClippedState>, window| {
+                let mut previous = previous.unwrap();
+                let mut force_animation_frame = false;
 
-            let new_height = if cx.reduce_motion() {
-                if self.open {
-                    size.height
+                let new_height = if cx.reduce_motion() {
+                    if self.open { size.height } else { Pixels::ZERO }
                 } else {
-                    Pixels::ZERO
-                }
-            } else {
-                if self.open {
-                    if previous.last_amount < 1.0 && size.height > previous.height + px(1.0) {
-                        force_animation_frame = true;
-                        let delta = size.height - previous.height;
-                        previous.height + delta * RATE
+                    if self.open {
+                        if previous.last_amount < 1.0 && size.height > previous.height + px(1.0) {
+                            force_animation_frame = true;
+                            let delta = size.height - previous.height;
+                            previous.height + delta * RATE
+                        } else {
+                            size.height
+                        }
                     } else {
-                        size.height
+                        if previous.height > px(1.0) {
+                            force_animation_frame = true;
+                            previous.height * (1.0 - RATE)
+                        } else {
+                            Pixels::ZERO
+                        }
                     }
-                } else {
-                    if previous.height > px(1.0) {
-                        force_animation_frame = true;
-                        previous.height * (1.0 - RATE)
-                    } else {
-                        Pixels::ZERO
-                    }
-                }
-            };
+                };
 
-            if force_animation_frame || previous.height != new_height {
-                window.request_animation_frame();
-            }
-            previous.last_amount = (new_height / size.height).clamp(0.0, 1.0);
-            previous.height = new_height;
-            (new_height > Pixels::ZERO, previous)
-        });
+                if force_animation_frame || previous.height != new_height {
+                    window.request_animation_frame();
+                }
+                previous.last_amount = (new_height / size.height).clamp(0.0, 1.0);
+                previous.height = new_height;
+                (new_height > Pixels::ZERO, previous)
+            });
 
         if should_render {
             window.with_content_mask(Some(ContentMask { bounds }), |window| {
@@ -143,9 +140,7 @@ impl Element for AnimatedClippedElement {
         cx: &mut gpui::App,
     ) {
         if let Some(mut element) = element.take() {
-            window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                element.paint(window, cx)
-            });
+            window.with_content_mask(Some(ContentMask { bounds }), |window| element.paint(window, cx));
         }
     }
 }

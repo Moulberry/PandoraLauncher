@@ -1,6 +1,9 @@
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, rems};
+use gpui::{
+    AnyElement, App, ClickEvent, InteractiveElement, IntoElement, ParentElement, RenderOnce, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, rems,
+};
 use gpui_component::{ActiveTheme, StyledExt, h_flex, v_flex};
 
 #[derive(IntoElement)]
@@ -91,7 +94,8 @@ impl RenderOnce for MenuGroupItem {
             });
 
         if self.active {
-            item = item.font_medium()
+            item = item
+                .font_medium()
                 .bg(cx.theme().sidebar_accent)
                 .text_color(cx.theme().sidebar_accent_foreground);
         } else {

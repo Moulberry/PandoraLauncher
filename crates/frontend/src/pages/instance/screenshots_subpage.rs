@@ -1,4 +1,8 @@
-use std::{collections::{HashMap, VecDeque}, path::Path, sync::Arc};
+use std::{
+    collections::{HashMap, VecDeque},
+    path::Path,
+    sync::Arc,
+};
 
 use bridge::{
     handle::BackendHandle,
@@ -8,14 +12,23 @@ use bridge::{
 };
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Colorize, Disableable, Sizable, button::{Button, ButtonVariants}, h_flex, input::{Input, InputEvent, InputState}, scroll::ScrollableElement, spinner::Spinner, v_flex
+    ActiveTheme as _, Colorize, Disableable, Sizable,
+    button::{Button, ButtonVariants},
+    h_flex,
+    input::{Input, InputEvent, InputState},
+    scroll::ScrollableElement,
+    spinner::Spinner,
+    v_flex,
 };
 use parking_lot::Mutex;
 use rustc_hash::FxHashSet;
 use schema::unique_bytes::UniqueBytes;
 
 use crate::{
-    entity::{DataEntities, instance::InstanceEntry}, icon::PandoraIcon, interface_config::InterfaceConfig, png_render_cache
+    entity::{DataEntities, instance::InstanceEntry},
+    icon::PandoraIcon,
+    interface_config::InterfaceConfig,
+    png_render_cache,
 };
 
 pub struct InstanceScreenshotsSubpage {
@@ -52,9 +65,7 @@ impl InstanceScreenshotsSubpage {
         let screenshots_state = instance.screenshots_state.clone();
         let screenshots = instance.screenshots.clone();
 
-        let search_state = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(t::common::search())
-        });
+        let search_state = cx.new(|cx| InputState::new(window, cx).placeholder(t::common::search()));
         cx.subscribe(&search_state, Self::on_search).detach();
 
         cx.observe(&screenshots, |this, screenshots, cx| {
@@ -125,17 +136,20 @@ impl InstanceScreenshotsSubpage {
         };
 
         let (send, recv) = tokio::sync::oneshot::channel::<LoadedThumbnail>();
-        cx.background_executor().spawn(async move {
-            let image = std::fs::read(&summary.path).ok()
-                .and_then(|bytes| image::load_from_memory(&bytes).ok())
-                .map(|image| image.resize(320, 320, image::imageops::FilterType::Lanczos3))
-                .and_then(|thumb| {
-                    let mut buf = Vec::new();
-                    thumb.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png).ok()?;
-                    Some(UniqueBytes::from(buf))
-                });
-            _ = send.send(LoadedThumbnail { summary, image });
-        }).detach();
+        cx.background_executor()
+            .spawn(async move {
+                let image = std::fs::read(&summary.path)
+                    .ok()
+                    .and_then(|bytes| image::load_from_memory(&bytes).ok())
+                    .map(|image| image.resize(320, 320, image::imageops::FilterType::Lanczos3))
+                    .and_then(|thumb| {
+                        let mut buf = Vec::new();
+                        thumb.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png).ok()?;
+                        Some(UniqueBytes::from(buf))
+                    });
+                _ = send.send(LoadedThumbnail { summary, image });
+            })
+            .detach();
 
         self.thumb_task = Some(cx.spawn(async move |this, cx| {
             let result = recv.await;
@@ -155,17 +169,20 @@ impl InstanceScreenshotsSubpage {
         self.full_image = None;
 
         let (send, recv) = tokio::sync::oneshot::channel::<Option<UniqueBytes>>();
-        cx.background_executor().spawn(async move {
-            // Re-encode so the render cache always gets a png
-            let image = std::fs::read(path.as_ref()).ok()
-                .and_then(|bytes| image::load_from_memory(&bytes).ok())
-                .and_then(|image| {
-                    let mut buf = Vec::new();
-                    image.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png).ok()?;
-                    Some(UniqueBytes::from(buf))
-                });
-            let _ = send.send(image);
-        }).detach();
+        cx.background_executor()
+            .spawn(async move {
+                // Re-encode so the render cache always gets a png
+                let image = std::fs::read(path.as_ref())
+                    .ok()
+                    .and_then(|bytes| image::load_from_memory(&bytes).ok())
+                    .and_then(|image| {
+                        let mut buf = Vec::new();
+                        image.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png).ok()?;
+                        Some(UniqueBytes::from(buf))
+                    });
+                let _ = send.send(image);
+            })
+            .detach();
 
         self.full_task = Some(cx.spawn(async move |this, cx| {
             let result = recv.await;
@@ -179,29 +196,41 @@ impl InstanceScreenshotsSubpage {
         }));
     }
 
-    fn delete_button(&self, id: InstanceID, path: &Arc<Path>, button_id: impl Into<ElementId>, cx: &Context<Self>) -> Button {
+    fn delete_button(
+        &self,
+        id: InstanceID,
+        path: &Arc<Path>,
+        button_id: impl Into<ElementId>,
+        cx: &Context<Self>,
+    ) -> Button {
         if self.confirming_delete.lock().contains(path) {
             let backend_handle = self.backend_handle.clone();
             let confirming_delete = self.confirming_delete.clone();
             let delete_path = path.clone();
-            Button::new(button_id).danger().icon(PandoraIcon::Check).on_click(cx.listener(move |_, _, _, cx| {
-                cx.stop_propagation();
-                confirming_delete.lock().remove(&delete_path);
-                backend_handle.send(MessageToBackend::DeleteScreenshots {
-                    id,
-                    path: delete_path.clone(),
-                });
-                cx.notify();
-            }))
+            Button::new(button_id)
+                .danger()
+                .icon(PandoraIcon::Check)
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    cx.stop_propagation();
+                    confirming_delete.lock().remove(&delete_path);
+                    backend_handle.send(MessageToBackend::DeleteScreenshots {
+                        id,
+                        path: delete_path.clone(),
+                    });
+                    cx.notify();
+                }))
         } else {
             let confirming_delete = self.confirming_delete.clone();
             let arm_path = path.clone();
-            Button::new(button_id).ghost().icon(PandoraIcon::Trash2).on_click(cx.listener(move |_, _, _, cx| {
-                cx.stop_propagation();
-                confirming_delete.lock().clear();
-                confirming_delete.lock().insert(arm_path.clone());
-                cx.notify();
-            }))
+            Button::new(button_id)
+                .ghost()
+                .icon(PandoraIcon::Trash2)
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    cx.stop_propagation();
+                    confirming_delete.lock().clear();
+                    confirming_delete.lock().insert(arm_path.clone());
+                    cx.notify();
+                }))
         }
     }
 }
@@ -214,8 +243,10 @@ impl Render for InstanceScreenshotsSubpage {
 
         self.screenshots_state.set_observed();
         if self.screenshots_state.should_load() {
-            self.backend_handle
-                .send_with_serial(MessageToBackend::RequestLoadScreenshots { id: instance_id }, &self.screenshots_serial);
+            self.backend_handle.send_with_serial(
+                MessageToBackend::RequestLoadScreenshots { id: instance_id },
+                &self.screenshots_serial,
+            );
         }
 
         let all_screenshots = instance.screenshots.read(cx).clone();
@@ -258,14 +289,21 @@ impl Render for InstanceScreenshotsSubpage {
             };
             return v_flex()
                 .size_full()
-                .child(div().p_4().pb_0().child(Input::new(&self.search_state).prefix(PandoraIcon::Search).w_full()))
-                .child(v_flex()
-                    .flex_1()
-                    .items_center()
-                    .justify_center()
-                    .gap_2()
-                    .child(div().child(PandoraIcon::Image).text_color(muted_foreground))
-                    .child(div().text_color(muted_foreground).child(message)))
+                .child(
+                    div()
+                        .p_4()
+                        .pb_0()
+                        .child(Input::new(&self.search_state).prefix(PandoraIcon::Search).w_full()),
+                )
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .items_center()
+                        .justify_center()
+                        .gap_2()
+                        .child(div().child(PandoraIcon::Image).text_color(muted_foreground))
+                        .child(div().text_color(muted_foreground).child(message)),
+                )
                 .into_any_element();
         }
 
@@ -276,127 +314,162 @@ impl Render for InstanceScreenshotsSubpage {
         let input = theme.input;
         let transparent = theme.transparent;
         let bg = theme.group_box.opacity(bg_opacity * 0.4);
-        let cards = screenshots.iter().enumerate().map(|(index, screenshot)| {
-            let thumb: AnyElement = match self.thumbs.get(&screenshot.path).map(|loaded| &loaded.image) {
-                Some(Some(bytes)) => png_render_cache::render(bytes.clone(), cx)
-                    .size_full()
-                    .aspect_ratio(16.0 / 9.0)
-                    .object_fit(ObjectFit::Contain)
-                    .into_any_element(),
-                Some(None) => gpui::img(ImageSource::Resource(Resource::Embedded("images/missing.png".into())))
-                    .size_full()
-                    .aspect_ratio(16.0 / 9.0)
-                    .object_fit(ObjectFit::Contain)
-                    .into_any_element(),
-                None => v_flex()
-                    .size_full()
-                    .items_center()
-                    .justify_center()
-                    .child(Spinner::new().color(muted_foreground))
-                    .into_any_element(),
-            };
+        let cards = screenshots
+            .iter()
+            .enumerate()
+            .map(|(index, screenshot)| {
+                let thumb: AnyElement = match self.thumbs.get(&screenshot.path).map(|loaded| &loaded.image) {
+                    Some(Some(bytes)) => png_render_cache::render(bytes.clone(), cx)
+                        .size_full()
+                        .aspect_ratio(16.0 / 9.0)
+                        .object_fit(ObjectFit::Contain)
+                        .into_any_element(),
+                    Some(None) => gpui::img(ImageSource::Resource(Resource::Embedded("images/missing.png".into())))
+                        .size_full()
+                        .aspect_ratio(16.0 / 9.0)
+                        .object_fit(ObjectFit::Contain)
+                        .into_any_element(),
+                    None => v_flex()
+                        .size_full()
+                        .items_center()
+                        .justify_center()
+                        .child(Spinner::new().color(muted_foreground))
+                        .into_any_element(),
+                };
 
-            let group_name: SharedString = format!("screenshot-{index}").into();
-            let path = screenshot.path.clone();
-            let filename: SharedString = SharedString::from(screenshot.filename.clone());
+                let group_name: SharedString = format!("screenshot-{index}").into();
+                let path = screenshot.path.clone();
+                let filename: SharedString = SharedString::from(screenshot.filename.clone());
 
-            let is_confirming = self.confirming_delete.lock().contains(&path);
+                let is_confirming = self.confirming_delete.lock().contains(&path);
 
-            v_flex()
-                .id(("screenshot-card", index))
-                .group(group_name.clone())
-                .gap_1()
-                .p_2()
-                .rounded(radius)
-                .border_1()
-                .border_color(border)
-                .bg(bg)
-                .hover(|style| style.bg(input.mix_oklab(transparent, 0.5)))
-                .on_click(cx.listener({
-                    let path = path.clone();
-                    move |this, _, _, cx| {
-                        this.confirming_delete.lock().clear();
-                        this.open_viewer(path.clone(), cx);
-                    }
-                }))
-                .child(div()
-                    .relative()
-                    .w_full()
-                    .aspect_ratio(16.0 / 9.0)
+                v_flex()
+                    .id(("screenshot-card", index))
+                    .group(group_name.clone())
+                    .gap_1()
+                    .p_2()
                     .rounded(radius)
-                    .overflow_hidden()
-                    .bg(input.mix_oklab(transparent, 0.5))
-                    .child(thumb)
-                    .child(div()
-                        .absolute()
-                        .right_1()
-                        .top_1()
-                        .when(!is_confirming, |this| {
-                            this.invisible().group_hover(group_name.clone(), |style| style.visible())
-                        })
-                        .child(h_flex()
-                            .gap_0p5()
-                            .p_0p5()
+                    .border_1()
+                    .border_color(border)
+                    .bg(bg)
+                    .hover(|style| style.bg(input.mix_oklab(transparent, 0.5)))
+                    .on_click(cx.listener({
+                        let path = path.clone();
+                        move |this, _, _, cx| {
+                            this.confirming_delete.lock().clear();
+                            this.open_viewer(path.clone(), cx);
+                        }
+                    }))
+                    .child(
+                        div()
+                            .relative()
+                            .w_full()
+                            .aspect_ratio(16.0 / 9.0)
                             .rounded(radius)
-                            .bg(cx.theme().background.opacity(0.85))
-                            .border_1()
-                            .border_color(border.opacity(0.6))
-                            .child(Button::new(("screenshot-folder", index))
-                                .ghost()
-                                .compact()
-                                .small()
-                                .icon(PandoraIcon::FolderOpen)
-                                .tooltip("Show file in folder")
-                                .on_click({
-                                    let path = path.clone();
-                                    move |_, _, cx| {
-                                        cx.stop_propagation();
-                                        cx.reveal_path(&path);
-                                    }
-                                }))
-                            .child(Button::new(("screenshot-copy", index))
-                                .ghost()
-                                .compact()
-                                .small()
-                                .icon(PandoraIcon::Copy)
-                                .tooltip("Copy path to clipboard")
-                                .on_click({
-                                    let path = path.clone();
-                                    move |_, _, cx| {
-                                        cx.stop_propagation();
-                                        copy_image(&path, cx);
-                                    }
-                                }))
-                            .child(self.delete_button(instance_id, &path, ("screenshot-delete", index), cx)
-                                .compact()
-                                .small()))))
-                .child(div().w_full().px_0p5().text_xs().truncate().child(filename))
-                .into_any_element()
-        }).collect::<Vec<_>>();
+                            .overflow_hidden()
+                            .bg(input.mix_oklab(transparent, 0.5))
+                            .child(thumb)
+                            .child(
+                                div()
+                                    .absolute()
+                                    .right_1()
+                                    .top_1()
+                                    .when(!is_confirming, |this| {
+                                        this.invisible().group_hover(group_name.clone(), |style| style.visible())
+                                    })
+                                    .child(
+                                        h_flex()
+                                            .gap_0p5()
+                                            .p_0p5()
+                                            .rounded(radius)
+                                            .bg(cx.theme().background.opacity(0.85))
+                                            .border_1()
+                                            .border_color(border.opacity(0.6))
+                                            .child(
+                                                Button::new(("screenshot-folder", index))
+                                                    .ghost()
+                                                    .compact()
+                                                    .small()
+                                                    .icon(PandoraIcon::FolderOpen)
+                                                    .tooltip("Show file in folder")
+                                                    .on_click({
+                                                        let path = path.clone();
+                                                        move |_, _, cx| {
+                                                            cx.stop_propagation();
+                                                            cx.reveal_path(&path);
+                                                        }
+                                                    }),
+                                            )
+                                            .child(
+                                                Button::new(("screenshot-copy", index))
+                                                    .ghost()
+                                                    .compact()
+                                                    .small()
+                                                    .icon(PandoraIcon::Copy)
+                                                    .tooltip("Copy path to clipboard")
+                                                    .on_click({
+                                                        let path = path.clone();
+                                                        move |_, _, cx| {
+                                                            cx.stop_propagation();
+                                                            copy_image(&path, cx);
+                                                        }
+                                                    }),
+                                            )
+                                            .child(
+                                                self.delete_button(
+                                                    instance_id,
+                                                    &path,
+                                                    ("screenshot-delete", index),
+                                                    cx,
+                                                )
+                                                .compact()
+                                                .small(),
+                                            ),
+                                    ),
+                            ),
+                    )
+                    .child(div().w_full().px_0p5().text_xs().truncate().child(filename))
+                    .into_any_element()
+            })
+            .collect::<Vec<_>>();
 
         v_flex()
             .size_full()
-            .child(div().p_4().pb_0().child(Input::new(&self.search_state).prefix(PandoraIcon::Search).w_full()))
-            .child(div().flex_1().overflow_y_scrollbar().child(div().p_4().child(
-                div().grid().grid_cols(4).w_full().gap_4().children(cards)
-            )))
+            .child(
+                div()
+                    .p_4()
+                    .pb_0()
+                    .child(Input::new(&self.search_state).prefix(PandoraIcon::Search).w_full()),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .overflow_y_scrollbar()
+                    .child(div().p_4().child(div().grid().grid_cols(4).w_full().gap_4().children(cards))),
+            )
             .into_any_element()
     }
 }
 
 impl InstanceScreenshotsSubpage {
-    fn render_viewer(&mut self, screenshots: &[InstanceScreenshotSummary], index: usize, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_viewer(
+        &mut self,
+        screenshots: &[InstanceScreenshotSummary],
+        index: usize,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let screenshot = &screenshots[index];
 
-        let image = self.full_image.clone().map(|bytes| {
-            png_render_cache::render(bytes, cx)
-        });
+        let image = self.full_image.clone().map(|bytes| png_render_cache::render(bytes, cx));
 
         let theme = cx.theme();
         let filename: SharedString = SharedString::from(screenshot.filename.clone());
         let delete_path = screenshot.path.clone();
         let folder_path = screenshot.path.clone();
-        let prev_path = index.checked_sub(1).and_then(|index| screenshots.get(index)).map(|screenshot| screenshot.path.clone());
+        let prev_path = index
+            .checked_sub(1)
+            .and_then(|index| screenshots.get(index))
+            .map(|screenshot| screenshot.path.clone());
         let next_path = screenshots.get(index + 1).map(|screenshot| screenshot.path.clone());
         let id = self.instance.read(cx).id;
 
@@ -448,23 +521,27 @@ impl InstanceScreenshotsSubpage {
             .gap_2()
             .items_center()
             .justify_center()
-            .child(Button::new("prev")
-                .icon(PandoraIcon::ChevronLeft)
-                .disabled(index == 0)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(path) = prev_path.clone() {
-                        this.open_viewer(path, cx);
-                    }
-                })))
+            .child(
+                Button::new("prev")
+                    .icon(PandoraIcon::ChevronLeft)
+                    .disabled(index == 0)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(path) = prev_path.clone() {
+                            this.open_viewer(path, cx);
+                        }
+                    })),
+            )
             .child(format!("{} / {}", index + 1, screenshots.len()))
-            .child(Button::new("next")
-                .icon(PandoraIcon::ChevronRight)
-                .disabled(index + 1 >= screenshots.len())
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(path) = next_path.clone() {
-                        this.open_viewer(path, cx);
-                    }
-                })));
+            .child(
+                Button::new("next")
+                    .icon(PandoraIcon::ChevronRight)
+                    .disabled(index + 1 >= screenshots.len())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(path) = next_path.clone() {
+                            this.open_viewer(path, cx);
+                        }
+                    })),
+            );
 
         v_flex().size_full().min_h_0().overflow_hidden().child(header).child(body).child(footer)
     }

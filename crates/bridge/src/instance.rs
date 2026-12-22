@@ -1,8 +1,21 @@
-use std::{path::{Path, PathBuf}, sync::Arc, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use indexmap::IndexMap;
 use once_cell::sync::Lazy;
-use schema::{auxiliary::AuxDisabledChildren, content::ContentSource, curseforge::{CurseforgeModLoaderType, CurseforgeModpackFile, CurseforgeModpackMinecraft}, loader::Loader, modrinth::ModrinthLoader, server_status::ServerStatus, text_component::FlatTextComponent, unique_bytes::UniqueBytes};
+use schema::{
+    auxiliary::AuxDisabledChildren,
+    content::ContentSource,
+    curseforge::{CurseforgeModLoaderType, CurseforgeModpackFile, CurseforgeModpackMinecraft},
+    loader::Loader,
+    modrinth::ModrinthLoader,
+    server_status::ServerStatus,
+    text_component::FlatTextComponent,
+    unique_bytes::UniqueBytes,
+};
 
 use crate::{install::ContentInstallPath, safe_path::SafePath};
 
@@ -136,7 +149,7 @@ impl ContentFolder {
             "mods" => Some(ContentFolder::Mods),
             "resourcepacks" => Some(ContentFolder::ResourcePacks),
             "shaderpacks" => Some(ContentFolder::Shaders),
-            _ => None
+            _ => None,
         }
     }
 
@@ -155,7 +168,7 @@ pub enum InstancePath {
     InContentFolder {
         folder: ContentFolder,
         path: SafePath,
-    }
+    },
 }
 
 impl InstancePath {
@@ -178,7 +191,7 @@ impl InstancePath {
             InstancePath::InDotMinecraft(path) => Self::InDotMinecraft(path.with_file_name(filename)?),
             InstancePath::InContentFolder { folder, path } => InstancePath::InContentFolder {
                 folder: *folder,
-                path: path.with_file_name(filename)?
+                path: path.with_file_name(filename)?,
             },
         })
     }
@@ -188,7 +201,7 @@ impl InstancePath {
             InstancePath::InDotMinecraft(path) => Self::InDotMinecraft(path.with_added_extension(extension)),
             InstancePath::InContentFolder { folder, path } => InstancePath::InContentFolder {
                 folder: *folder,
-                path: path.with_added_extension(extension)
+                path: path.with_added_extension(extension),
             },
         }
     }
@@ -233,7 +246,10 @@ impl ModpackFilePath {
             ModpackFilePath::Path(path) => {
                 if let Some(first_folder) = path.first_folder() {
                     if let Some(folder) = ContentFolder::from_folder_name(first_folder) {
-                        return Some(InstancePath::InContentFolder { folder, path: path.clone() })
+                        return Some(InstancePath::InContentFolder {
+                            folder,
+                            path: path.clone(),
+                        });
                     }
                 }
                 Some(InstancePath::InDotMinecraft(path.clone()))
@@ -242,7 +258,7 @@ impl ModpackFilePath {
                 let folder = summary?.extra.content_folder()?;
                 Some(InstancePath::InContentFolder {
                     folder,
-                    path: filename.clone()
+                    path: filename.clone(),
                 })
             },
         }
@@ -253,13 +269,17 @@ impl ModpackFilePath {
             ModpackFilePath::Path(path) => {
                 if let Some(first_folder) = path.first_folder() {
                     if let Some(folder) = ContentFolder::from_folder_name(first_folder) {
-                        return ContentInstallPath::InContentFolder { folder: Some(folder), path: Some(path.clone()) }
+                        return ContentInstallPath::InContentFolder {
+                            folder: Some(folder),
+                            path: Some(path.clone()),
+                        };
                     }
                 }
                 ContentInstallPath::InDotMinecraft(path.clone())
             },
-            ModpackFilePath::Filename(path) => {
-                ContentInstallPath::InContentFolder { folder: None, path: Some(path.clone()) }
+            ModpackFilePath::Filename(path) => ContentInstallPath::InContentFolder {
+                folder: None,
+                path: Some(path.clone()),
             },
         }
     }
@@ -306,7 +326,7 @@ pub enum ModpackFileSource {
     },
     Builtin {
         bytes: Arc<[u8]>,
-    }
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -341,18 +361,16 @@ impl ContentType {
 
     pub fn content_folder(&self) -> Option<ContentFolder> {
         match self {
-            Self::Fabric | Self::Forge | Self::LegacyForge | Self::NeoForge | Self::JavaModule | Self::ModrinthModpack { .. } | Self::CurseforgeModpack { .. } => {
-                Some(ContentFolder::Mods)
-            },
-            ContentType::ResourcePack => {
-                Some(ContentFolder::ResourcePacks)
-            },
-            ContentType::ShaderPack => {
-                Some(ContentFolder::Shaders)
-            },
-            ContentType::Unknown => {
-                None
-            }
+            Self::Fabric
+            | Self::Forge
+            | Self::LegacyForge
+            | Self::NeoForge
+            | Self::JavaModule
+            | Self::ModrinthModpack { .. }
+            | Self::CurseforgeModpack { .. } => Some(ContentFolder::Mods),
+            ContentType::ResourcePack => Some(ContentFolder::ResourcePacks),
+            ContentType::ShaderPack => Some(ContentFolder::Shaders),
+            ContentType::Unknown => None,
         }
     }
 
@@ -381,7 +399,10 @@ impl ContentType {
             ContentType::NeoForge => [ModrinthLoader::NeoForge].into(),
             ContentType::ResourcePack => [ModrinthLoader::Minecraft].into(),
             ContentType::ShaderPack => [ModrinthLoader::Iris, ModrinthLoader::Optifine, ModrinthLoader::Canvas].into(),
-            ContentType::Unknown | ContentType::JavaModule | ContentType::ModrinthModpack { .. } | ContentType::CurseforgeModpack { .. } => [fallback].into(),
+            ContentType::Unknown
+            | ContentType::JavaModule
+            | ContentType::ModrinthModpack { .. }
+            | ContentType::CurseforgeModpack { .. } => [fallback].into(),
         }
     }
 
@@ -390,7 +411,12 @@ impl ContentType {
             ContentType::Fabric => Some(CurseforgeModLoaderType::Fabric),
             ContentType::Forge | ContentType::LegacyForge => Some(CurseforgeModLoaderType::Forge),
             ContentType::NeoForge => Some(CurseforgeModLoaderType::NeoForge),
-            ContentType::Unknown | ContentType::JavaModule | ContentType::ModrinthModpack { .. } | ContentType::CurseforgeModpack { .. } | ContentType::ResourcePack | ContentType::ShaderPack => None,
+            ContentType::Unknown
+            | ContentType::JavaModule
+            | ContentType::ModrinthModpack { .. }
+            | ContentType::CurseforgeModpack { .. }
+            | ContentType::ResourcePack
+            | ContentType::ShaderPack => None,
         }
     }
 }
@@ -403,14 +429,18 @@ pub enum ContentUpdateStatus {
     ErrorInvalidHash,
     AlreadyUpToDate,
     Modrinth,
-    Curseforge
+    Curseforge,
 }
 
 impl ContentUpdateStatus {
     pub fn can_update(&self) -> bool {
         match self {
             ContentUpdateStatus::Modrinth | ContentUpdateStatus::Curseforge => true,
-            ContentUpdateStatus::Unknown | ContentUpdateStatus::ManualInstall | ContentUpdateStatus::ErrorNotFound | ContentUpdateStatus::ErrorInvalidHash | ContentUpdateStatus::AlreadyUpToDate => false,
+            ContentUpdateStatus::Unknown
+            | ContentUpdateStatus::ManualInstall
+            | ContentUpdateStatus::ErrorNotFound
+            | ContentUpdateStatus::ErrorInvalidHash
+            | ContentUpdateStatus::AlreadyUpToDate => false,
         }
     }
 }
@@ -424,7 +454,11 @@ pub struct ContentUpdateContext {
 
 impl ContentUpdateContext {
     pub fn new(status: ContentUpdateStatus, for_loader: Loader, for_version: &'static str) -> Self {
-        Self { status, for_loader, for_version }
+        Self {
+            status,
+            for_loader,
+            for_version,
+        }
     }
 
     pub fn status_if_matches(&self, loader: Loader, version: &'static str) -> ContentUpdateStatus {

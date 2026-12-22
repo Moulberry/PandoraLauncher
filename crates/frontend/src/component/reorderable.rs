@@ -1,5 +1,8 @@
+use gpui::{
+    AnyElement, App, AppContext, Bounds, Element, Entity, InteractiveElement, Interactivity, IntoElement,
+    ParentElement, Pixels, Render, SharedString, StyleRefinement, Styled, Window, div, px,
+};
 use gpui::{CursorStyle, DragMoveEvent, Hitbox, LayoutId, Point, prelude::*};
-use gpui::{AnyElement, App, AppContext, Bounds, Element, Entity, InteractiveElement, Interactivity, IntoElement, ParentElement, Pixels, Render, SharedString, StyleRefinement, Styled, Window, div, px};
 use gpui_component::{ActiveTheme, h_flex};
 
 use crate::icon::PandoraIcon;
@@ -8,7 +11,7 @@ pub struct ReorderableState {
     dragging_from_index: Option<usize>,
     dragging_to_index: Option<usize>,
     vertical_bounds: Vec<(Option<Pixels>, Pixels, Option<Pixels>)>,
-    shift_offsets: Vec<Pixels>
+    shift_offsets: Vec<Pixels>,
 }
 
 impl ReorderableState {
@@ -41,9 +44,8 @@ pub struct SimpleDragPreview {
 
 impl Render for SimpleDragPreview {
     fn render(&mut self, _window: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
-        div()
-            .absolute()
-            .child(h_flex()
+        div().absolute().child(
+            h_flex()
                 .left(px(-9.0))
                 .top(px(-9.0))
                 .p_2()
@@ -54,14 +56,17 @@ impl Render for SimpleDragPreview {
                 .bg(cx.theme().popover)
                 .text_color(cx.theme().popover_foreground)
                 .shadow_lg()
-                .child(div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size_6()
-                    .min_w_6()
-                    .child(PandoraIcon::GripVertical))
-                .child(self.name.clone()))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size_6()
+                        .min_w_6()
+                        .child(PandoraIcon::GripVertical),
+                )
+                .child(self.name.clone()),
+        )
     }
 }
 
@@ -75,7 +80,7 @@ impl ReorderableDragInfo {
     pub fn create_grip<W: 'static + Render>(
         self,
         cx: &mut App,
-        constructor: impl Fn(&Self, Point<Pixels>, &mut Window, &mut App) -> Entity<W> + 'static
+        constructor: impl Fn(&Self, Point<Pixels>, &mut Window, &mut App) -> Entity<W> + 'static,
     ) -> impl IntoElement {
         div()
             .id(("drag", self.index))
@@ -102,7 +107,12 @@ pub struct Reorderable {
 }
 
 impl Reorderable {
-    pub fn new(state: &Entity<ReorderableState>, count: usize, _cx: &mut App, render_item: impl FnMut(usize, ReorderableDragInfo, &mut Window, &mut App) -> AnyElement + 'static) -> Self {
+    pub fn new(
+        state: &Entity<ReorderableState>,
+        count: usize,
+        _cx: &mut App,
+        render_item: impl FnMut(usize, ReorderableDragInfo, &mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
         let mut interactivity = Interactivity::default();
 
         interactivity.on_drag_move(move |event: &DragMoveEvent<ReorderableDragInfo>, window, cx| {
@@ -118,10 +128,14 @@ impl Reorderable {
                 let mouse_y = event.event.position.y;
 
                 for (index, (top, mid, bottom)) in state.vertical_bounds.iter().enumerate() {
-                    if let Some(top) = top && mouse_y < *top {
+                    if let Some(top) = top
+                        && mouse_y < *top
+                    {
                         continue;
                     }
-                    if let Some(bottom) = bottom && mouse_y > *bottom {
+                    if let Some(bottom) = bottom
+                        && mouse_y > *bottom
+                    {
                         continue;
                     }
 
@@ -131,7 +145,8 @@ impl Reorderable {
                         if index > info.index {
                             state.dragging_to_index = Some(index);
                         } else {
-                            state.dragging_to_index = Some((index+1).min(state.vertical_bounds.len().saturating_sub(1)));
+                            state.dragging_to_index =
+                                Some((index + 1).min(state.vertical_bounds.len().saturating_sub(1)));
                         }
                     } else {
                         if index > info.index {
@@ -149,7 +164,7 @@ impl Reorderable {
             state: state.clone(),
             interactivity,
             count,
-            render_item: Box::new(render_item)
+            render_item: Box::new(render_item),
         }
     }
 }
@@ -195,17 +210,14 @@ impl Element for Reorderable {
     ) -> (gpui::LayoutId, Self::RequestLayoutState) {
         let mut elements = Vec::with_capacity(self.count);
 
-        let layout_id = self.interactivity.request_layout(
-            global_id,
-            inspector_id,
-            window,
-            cx,
-            |style, window, cx| {
+        let layout_id = self
+            .interactivity
+            .request_layout(global_id, inspector_id, window, cx, |style, window, cx| {
                 let mut children_layout_ids = Vec::with_capacity(self.count);
-                for item_index in 0 .. self.count {
+                for item_index in 0..self.count {
                     let info = ReorderableDragInfo {
                         index: item_index,
-                        state: self.state.clone()
+                        state: self.state.clone(),
                     };
                     let mut rendered = (self.render_item)(item_index, info, window, cx);
                     let layout_id = rendered.request_layout(window, cx);
@@ -215,8 +227,7 @@ impl Element for Reorderable {
                 }
 
                 window.request_layout(style, children_layout_ids, cx)
-            },
-        );
+            });
 
         (layout_id, elements)
     }
@@ -254,7 +265,8 @@ impl Element for Reorderable {
                     state.vertical_bounds.clear();
                     if let Some(dragging_from_index) = state.dragging_from_index {
                         let dragging_to_index = state.dragging_to_index.unwrap_or(dragging_from_index);
-                        let from_height = window.layout_bounds(elements[dragging_from_index].1).size.height + gap_height;
+                        let from_height =
+                            window.layout_bounds(elements[dragging_from_index].1).size.height + gap_height;
 
                         for (index, (mut element, layout_id)) in elements.drain(..).enumerate() {
                             let layout_bounds = window.layout_bounds(layout_id);
@@ -279,13 +291,13 @@ impl Element for Reorderable {
                                 let new_shift = if shift_amount_delta.abs() < px(1.0) {
                                     desired_shift
                                 } else {
-                                    previous_shift*0.5 + desired_shift*0.5
+                                    previous_shift * 0.5 + desired_shift * 0.5
                                 };
 
                                 if previous_shift != new_shift {
                                     window.request_animation_frame();
-                                    if state.shift_offsets.len() < index+1 {
-                                        state.shift_offsets.resize(index+1, px(0.0));
+                                    if state.shift_offsets.len() < index + 1 {
+                                        state.shift_offsets.resize(index + 1, px(0.0));
                                     }
                                     state.shift_offsets[index] = new_shift;
                                 }
@@ -300,14 +312,14 @@ impl Element for Reorderable {
                             let drag_bounds_top = if index == 0 {
                                 None
                             } else {
-                                Some(origin.y - gap_height/2.0)
+                                Some(origin.y - gap_height / 2.0)
                             };
-                            let drag_bounds_bottom = if index == self.count-1 {
+                            let drag_bounds_bottom = if index == self.count - 1 {
                                 None
                             } else {
-                                Some(origin.y + size.height + gap_height/2.0)
+                                Some(origin.y + size.height + gap_height / 2.0)
                             };
-                            let drag_bounds_mid = origin.y + size.height/2.0;
+                            let drag_bounds_mid = origin.y + size.height / 2.0;
                             state.vertical_bounds.push((drag_bounds_top, drag_bounds_mid, drag_bounds_bottom));
                             origin.y += size.height + gap_height;
                         }

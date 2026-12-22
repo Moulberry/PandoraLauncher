@@ -1,18 +1,50 @@
-use std::{path::{Path, PathBuf}, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use bridge::{
-    handle::BackendHandle, install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath, InstallTarget}, instance::{ContentFolder, InstanceContentSummary, InstanceID}, safe_path::SafePath
+    handle::BackendHandle,
+    install::{ContentDownload, ContentInstall, ContentInstallFile, ContentInstallPath, InstallTarget},
+    instance::{ContentFolder, InstanceContentSummary, InstanceID},
+    safe_path::SafePath,
 };
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, IndexPath, Sizable, WindowExt, button::{Button, ButtonVariants, DropdownButton}, h_flex, input::SelectAll, list::{List, ListState}, menu::PopupMenuItem, notification::{Notification, NotificationType}, select::{Select, SelectEvent, SelectState}, switch::Switch, v_flex
+    ActiveTheme as _, IndexPath, Sizable, WindowExt,
+    button::{Button, ButtonVariants, DropdownButton},
+    h_flex,
+    input::SelectAll,
+    list::{List, ListState},
+    menu::PopupMenuItem,
+    notification::{Notification, NotificationType},
+    select::{Select, SelectEvent, SelectState},
+    switch::Switch,
+    v_flex,
 };
 use parking_lot::Mutex;
 use rustc_hash::FxHashSet;
-use schema::{content::{ContentInstallReason, ContentSource}, curseforge::CurseforgeClassId, loader::Loader, modrinth::ModrinthProjectType};
+use schema::{
+    content::{ContentInstallReason, ContentSource},
+    curseforge::CurseforgeClassId,
+    loader::Loader,
+    modrinth::ModrinthProjectType,
+};
 use ustr::Ustr;
 
-use crate::{component::{content_list::ContentListDelegate, named_dropdown::{NamedDropdown, NamedDropdownItem}}, entity::{DataEntities, instance::{ContentStates, InstanceEntry}}, interface_config::{InstanceContentSortKey, InterfaceConfig, PreferredAddContentSource}, root, ui::PageType};
+use crate::{
+    component::{
+        content_list::ContentListDelegate,
+        named_dropdown::{NamedDropdown, NamedDropdownItem},
+    },
+    entity::{
+        DataEntities,
+        instance::{ContentStates, InstanceEntry},
+    },
+    interface_config::{InstanceContentSortKey, InterfaceConfig, PreferredAddContentSource},
+    root,
+    ui::PageType,
+};
 
 pub struct InstanceContentSubpage {
     content_type: ContentType,
@@ -160,7 +192,15 @@ impl InstanceContentSubpage {
         }
 
         let updating = Arc::new(Mutex::new(FxHashSet::default()));
-        let mut content_list_delegate = ContentListDelegate::new(instance_id, data, instance_loader, instance_version, sort_key, enabled_first, updating.clone());
+        let mut content_list_delegate = ContentListDelegate::new(
+            instance_id,
+            data,
+            instance_loader,
+            instance_version,
+            sort_key,
+            enabled_first,
+            updating.clone(),
+        );
 
         let (needs_update_check, update_count) = if let Some(new_content) = content.read(cx) {
             content_list_delegate.set_content(new_content);
@@ -170,21 +210,25 @@ impl InstanceContentSubpage {
         };
 
         let sort_dropdown = cx.new(|cx| {
-            let items = valid_sort_modes.iter().map(|key| {
-                NamedDropdownItem { name: key.name(), item: *key }
-            }).collect::<Vec<_>>();
+            let items = valid_sort_modes
+                .iter()
+                .map(|key| NamedDropdownItem {
+                    name: key.name(),
+                    item: *key,
+                })
+                .collect::<Vec<_>>();
 
             let row = items.iter().position(|v| v.item == sort_key).unwrap_or(0);
             SelectState::new(NamedDropdown::new(items), Some(IndexPath::new(row)), window, cx)
         });
 
-        let content_list = cx.new(move |cx| {
-            ListState::new(content_list_delegate, window, cx).selectable(false).searchable(true)
-        });
+        let content_list =
+            cx.new(move |cx| ListState::new(content_list_delegate, window, cx).selectable(false).searchable(true));
 
         cx.observe(&content, |page, content, cx| {
             if let Some(new_content) = content.read(cx) {
-                let (needs_update_check, update_count) = calculate_update_count(page.instance_loader, page.instance_version, new_content);
+                let (needs_update_check, update_count) =
+                    calculate_update_count(page.instance_loader, page.instance_version, new_content);
                 page.needs_update_check = needs_update_check;
                 page.update_count = update_count;
             }
@@ -197,34 +241,39 @@ impl InstanceContentSubpage {
             });
 
             cx.notify();
-        }).detach();
+        })
+        .detach();
 
-        cx.subscribe(&sort_dropdown, |this, _, event: &SelectEvent<NamedDropdown<InstanceContentSortKey>>, cx| {
-            let SelectEvent::Confirm(Some(sort_key)) = event else {
-                return;
-            };
+        cx.subscribe(
+            &sort_dropdown,
+            |this, _, event: &SelectEvent<NamedDropdown<InstanceContentSortKey>>, cx| {
+                let SelectEvent::Confirm(Some(sort_key)) = event else {
+                    return;
+                };
 
-            let sort_key = *sort_key;
-            let config = InterfaceConfig::get_mut(cx);
+                let sort_key = *sort_key;
+                let config = InterfaceConfig::get_mut(cx);
 
-            if this.content_type.sort_key(config) == sort_key {
-                return;
-            }
-
-            let enabled_first = this.content_type.sort_enabled_first(config);
-            this.content_type.set_sort_key(config, sort_key);
-
-            let content = this.content.read(cx).clone();
-            let content_list = this.content_list.clone();
-            cx.update_entity(&content_list, |list, cx| {
-                list.delegate_mut().set_sort_options(sort_key, enabled_first);
-                if let Some(content) = &content {
-                    list.delegate_mut().set_content(content);
+                if this.content_type.sort_key(config) == sort_key {
+                    return;
                 }
+
+                let enabled_first = this.content_type.sort_enabled_first(config);
+                this.content_type.set_sort_key(config, sort_key);
+
+                let content = this.content.read(cx).clone();
+                let content_list = this.content_list.clone();
+                cx.update_entity(&content_list, |list, cx| {
+                    list.delegate_mut().set_sort_options(sort_key, enabled_first);
+                    if let Some(content) = &content {
+                        list.delegate_mut().set_content(content);
+                    }
+                    cx.notify();
+                });
                 cx.notify();
-            });
-            cx.notify();
-        }).detach();
+            },
+        )
+        .detach();
 
         Self {
             content_type,
@@ -249,18 +298,21 @@ impl InstanceContentSubpage {
             target: InstallTarget::Instance(self.instance),
             loader: self.instance_loader,
             minecraft_version: self.instance_version,
-            files: paths.into_iter().filter_map(|path| {
-                Some(ContentInstallFile {
-                    replace_old: None,
-                    path: ContentInstallPath::InContentFolder {
-                        folder: Some(self.content_type.content_folder()),
-                        path: Some(SafePath::from_std_path(Path::new(path.file_name()?))?)
-                    },
-                    download: ContentDownload::File { path: path.clone() },
-                    content_source: ContentSource::Manual,
-                    reason: ContentInstallReason::Standalone,
+            files: paths
+                .into_iter()
+                .filter_map(|path| {
+                    Some(ContentInstallFile {
+                        replace_old: None,
+                        path: ContentInstallPath::InContentFolder {
+                            folder: Some(self.content_type.content_folder()),
+                            path: Some(SafePath::from_std_path(Path::new(path.file_name()?))?),
+                        },
+                        download: ContentDownload::File { path: path.clone() },
+                        content_source: ContentSource::Manual,
+                        reason: ContentInstallReason::Standalone,
+                    })
                 })
-            }).collect(),
+                .collect(),
         };
         crate::root::start_install(content_install, &self.backend_handle, window, cx);
     }
@@ -289,7 +341,11 @@ impl Render for InstanceContentSubpage {
     fn render(&mut self, _window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
         let (source, sort_enabled_first, bg_opacity) = {
             let config = InterfaceConfig::get(cx);
-            (config.preferred_add_content_source, self.content_type.sort_enabled_first(config), config.bg_opacity())
+            (
+                config.preferred_add_content_source,
+                self.content_type.sort_enabled_first(config),
+                config.bg_opacity(),
+            )
         };
 
         self.content_states.observe(self.content_type.content_folder());
@@ -300,68 +356,84 @@ impl Render for InstanceContentSubpage {
             .mb_1()
             .ml_1()
             .child(div().text_lg().child(self.content_type.title()))
-            .child(Button::new("update_check").label(t::instance::content::update::check::label(false)).success().compact().small().on_click({
-                let backend_handle = self.backend_handle.clone();
-                let instance_id = self.instance;
-                move |_, window, cx| {
-                    crate::root::start_update_check(instance_id, &backend_handle, window, cx);
-                }
-            }))
-            .child(DropdownButton::new("addcontent")
-                .success()
-                .small()
-                .button(match source {
-                    PreferredAddContentSource::Modrinth => {
-                        Button::new("addmr")
-                            .compact()
-                            .label(t::instance::content::install::from_modrinth())
-                            .on_click(cx.listener(InstanceContentSubpage::add_from_modrinth))
-                    },
-                    PreferredAddContentSource::CurseForge => {
-                        Button::new("addcf")
-                            .compact()
-                            .label(t::instance::content::install::from_curseforge())
-                            .on_click(cx.listener(InstanceContentSubpage::add_from_curseforge))
-                    },
-                    PreferredAddContentSource::File => {
-                        Button::new("addfile")
-                            .compact()
-                            .label(t::instance::content::install::from_file())
-                            .on_click(cx.listener(InstanceContentSubpage::add_from_file))
-                    },
-                })
-                .dropdown_menu(move |this, window, _| {
-                    let mr = PopupMenuItem::new(t::instance::content::install::from_modrinth())
-                            .on_click(window.listener_for(&self_entity, InstanceContentSubpage::add_from_modrinth));
-                    let cf = PopupMenuItem::new(t::instance::content::install::from_curseforge())
-                            .on_click(window.listener_for(&self_entity, InstanceContentSubpage::add_from_curseforge));
-                    let file = PopupMenuItem::new(t::instance::content::install::from_file())
-                            .on_click(window.listener_for(&self_entity, InstanceContentSubpage::add_from_file));
-
-                    this.item(mr).item(cf).item(file)
-                }))
-            .when(!self.needs_update_check && self.update_count > 0, |this| {
-                this.child(Button::new("update_all")
-                    .label(match self.content_type {
-                        ContentType::Mods => t::instance::content::update_all_mods(self.update_count),
-                        ContentType::ResourcePacks => t::instance::content::update_all_resourcepacks(self.update_count),
-                        ContentType::Shaders => t::instance::content::update_all_shaders(self.update_count),
-                    })
+            .child(
+                Button::new("update_check")
+                    .label(t::instance::content::update::check::label(false))
                     .success()
                     .compact()
                     .small()
                     .on_click({
-                        cx.listener(move |page, _, window, cx| {
-                            if let Some(content) = page.content.read(cx).clone() {
-                                let mods = content.iter().filter_map(|summary| {
-                                    summary.update.can_update(page.instance_loader, page.instance_version.as_str())
-                                        .then_some((summary.id, summary.filename_hash))
-                                });
-                                crate::root::update_mods(page.instance, mods, &page.updating, &page.backend_handle, window, cx);
-                                page.content_list.update(cx, |_, cx| cx.notify());
-                            }
+                        let backend_handle = self.backend_handle.clone();
+                        let instance_id = self.instance;
+                        move |_, window, cx| {
+                            crate::root::start_update_check(instance_id, &backend_handle, window, cx);
+                        }
+                    }),
+            )
+            .child(
+                DropdownButton::new("addcontent")
+                    .success()
+                    .small()
+                    .button(match source {
+                        PreferredAddContentSource::Modrinth => Button::new("addmr")
+                            .compact()
+                            .label(t::instance::content::install::from_modrinth())
+                            .on_click(cx.listener(InstanceContentSubpage::add_from_modrinth)),
+                        PreferredAddContentSource::CurseForge => Button::new("addcf")
+                            .compact()
+                            .label(t::instance::content::install::from_curseforge())
+                            .on_click(cx.listener(InstanceContentSubpage::add_from_curseforge)),
+                        PreferredAddContentSource::File => Button::new("addfile")
+                            .compact()
+                            .label(t::instance::content::install::from_file())
+                            .on_click(cx.listener(InstanceContentSubpage::add_from_file)),
+                    })
+                    .dropdown_menu(move |this, window, _| {
+                        let mr = PopupMenuItem::new(t::instance::content::install::from_modrinth())
+                            .on_click(window.listener_for(&self_entity, InstanceContentSubpage::add_from_modrinth));
+                        let cf = PopupMenuItem::new(t::instance::content::install::from_curseforge())
+                            .on_click(window.listener_for(&self_entity, InstanceContentSubpage::add_from_curseforge));
+                        let file = PopupMenuItem::new(t::instance::content::install::from_file())
+                            .on_click(window.listener_for(&self_entity, InstanceContentSubpage::add_from_file));
+
+                        this.item(mr).item(cf).item(file)
+                    }),
+            )
+            .when(!self.needs_update_check && self.update_count > 0, |this| {
+                this.child(
+                    Button::new("update_all")
+                        .label(match self.content_type {
+                            ContentType::Mods => t::instance::content::update_all_mods(self.update_count),
+                            ContentType::ResourcePacks => {
+                                t::instance::content::update_all_resourcepacks(self.update_count)
+                            },
+                            ContentType::Shaders => t::instance::content::update_all_shaders(self.update_count),
                         })
-                    }))
+                        .success()
+                        .compact()
+                        .small()
+                        .on_click({
+                            cx.listener(move |page, _, window, cx| {
+                                if let Some(content) = page.content.read(cx).clone() {
+                                    let mods = content.iter().filter_map(|summary| {
+                                        summary
+                                            .update
+                                            .can_update(page.instance_loader, page.instance_version.as_str())
+                                            .then_some((summary.id, summary.filename_hash))
+                                    });
+                                    crate::root::update_mods(
+                                        page.instance,
+                                        mods,
+                                        &page.updating,
+                                        &page.backend_handle,
+                                        window,
+                                        cx,
+                                    );
+                                    page.content_list.update(cx, |_, cx| cx.notify());
+                                }
+                            })
+                        }),
+                )
             });
 
         let filter_bar_controls = h_flex()
@@ -369,48 +441,48 @@ impl Render for InstanceContentSubpage {
             .block_mouse_except_scroll()
             .gap_3()
             .items_center()
-            .child(div().child(Select::new(&self.sort_dropdown).small().title_prefix(t::instance::content::sort_prefix())))
-            .child(h_flex().gap_1()
-                .child(div().text_sm().child(t::instance::content::enabled_first()))
-                .child(Switch::new("enabled_first")
-                    .checked(sort_enabled_first)
-                    .on_click(cx.listener(|this, checked, _, cx| {
-                        let config = InterfaceConfig::get_mut(cx);
-                        let enabled_first = *checked;
+            .child(
+                div().child(Select::new(&self.sort_dropdown).small().title_prefix(t::instance::content::sort_prefix())),
+            )
+            .child(
+                h_flex()
+                    .gap_1()
+                    .child(div().text_sm().child(t::instance::content::enabled_first()))
+                    .child(Switch::new("enabled_first").checked(sort_enabled_first).on_click(cx.listener(
+                        |this, checked, _, cx| {
+                            let config = InterfaceConfig::get_mut(cx);
+                            let enabled_first = *checked;
 
-                        if this.content_type.sort_enabled_first(config) == enabled_first {
-                            return;
-                        }
-
-                        let sort_key = this.content_type.sort_key(config);
-                        this.content_type.set_sort_enabled_first(config, enabled_first);
-
-                        let content = this.content.read(cx).clone();
-                        let content_list = this.content_list.clone();
-                        cx.update_entity(&content_list, |list, cx| {
-                            list.delegate_mut().set_sort_options(sort_key, enabled_first);
-                            if let Some(content) = &content {
-                                list.delegate_mut().set_content(content);
+                            if this.content_type.sort_enabled_first(config) == enabled_first {
+                                return;
                             }
+
+                            let sort_key = this.content_type.sort_key(config);
+                            this.content_type.set_sort_enabled_first(config, enabled_first);
+
+                            let content = this.content.read(cx).clone();
+                            let content_list = this.content_list.clone();
+                            cx.update_entity(&content_list, |list, cx| {
+                                list.delegate_mut().set_sort_options(sort_key, enabled_first);
+                                if let Some(content) = &content {
+                                    list.delegate_mut().set_content(content);
+                                }
+                                cx.notify();
+                            });
                             cx.notify();
-                        });
-                        cx.notify();
-                    }))
-                )
+                        },
+                    ))),
             )
             .absolute()
             .top(px(4.0))
             .right(px(12.0));
 
         let theme = cx.theme();
-        v_flex().p_4().size_full()
-            .child(header)
-            .child(div()
+        v_flex().p_4().size_full().child(header).child(
+            div()
                 .id("content-list-area")
                 .relative()
-                .drag_over(|style, _: &ExternalPaths, _, cx| {
-                    style.bg(cx.theme().accent)
-                })
+                .drag_over(|style, _: &ExternalPaths, _, cx| style.bg(cx.theme().accent))
                 .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
                     this.install_paths(paths.paths(), window, cx);
                 }))
@@ -442,7 +514,6 @@ impl Render for InstanceContentSubpage {
                 }),
         )
     }
-
 }
 
 impl InstanceContentSubpage {
@@ -451,18 +522,37 @@ impl InstanceContentSubpage {
         config.modrinth_page_project_type = self.content_type.modrinth_project_type();
         config.preferred_add_content_source = PreferredAddContentSource::Modrinth;
 
-        let path = &[PageType::Instances, PageType::InstancePage { name: self.instance_name.clone() }];
-        let page = crate::ui::PageType::Modrinth { installing_for: Some(self.instance_name.clone()) };
+        let path = &[
+            PageType::Instances,
+            PageType::InstancePage {
+                name: self.instance_name.clone(),
+            },
+        ];
+        let page = crate::ui::PageType::Modrinth {
+            installing_for: Some(self.instance_name.clone()),
+        };
         root::switch_page(page, path, window, cx);
     }
 
-    fn add_from_curseforge(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<'_, InstanceContentSubpage>) {
+    fn add_from_curseforge(
+        &mut self,
+        _: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, InstanceContentSubpage>,
+    ) {
         let config = InterfaceConfig::get_mut(cx);
         config.curseforge_page_class_id = self.content_type.curseforge_class_id();
         config.preferred_add_content_source = PreferredAddContentSource::CurseForge;
 
-        let path = &[PageType::Instances, PageType::InstancePage { name: self.instance_name.clone() }];
-        let page = crate::ui::PageType::Curseforge { installing_for: Some(self.instance_name.clone()) };
+        let path = &[
+            PageType::Instances,
+            PageType::InstancePage {
+                name: self.instance_name.clone(),
+            },
+        ];
+        let page = crate::ui::PageType::Curseforge {
+            installing_for: Some(self.instance_name.clone()),
+        };
         root::switch_page(page, path, window, cx);
     }
 
@@ -474,7 +564,7 @@ impl InstanceContentSubpage {
             files: true,
             directories: false,
             multiple: true,
-            prompt: Some(self.content_type.install_select().into())
+            prompt: Some(self.content_type.install_select().into()),
         });
 
         let entity = cx.entity();
@@ -482,21 +572,17 @@ impl InstanceContentSubpage {
             let Ok(result) = receiver.await else {
                 return;
             };
-            _ = cx.update_window_entity(&entity, move |this, window, cx| {
-                match result {
-                    Ok(Some(paths)) => {
-                        this.install_paths(&paths, window, cx);
-                    },
-                    Ok(None) => {},
-                    Err(error) => {
-                        let error = format!("{}", error);
-                        let notification = Notification::new()
-                            .autohide(false)
-                            .with_type(NotificationType::Error)
-                            .title(error);
-                        window.push_notification(notification, cx);
-                    },
-                }
+            _ = cx.update_window_entity(&entity, move |this, window, cx| match result {
+                Ok(Some(paths)) => {
+                    this.install_paths(&paths, window, cx);
+                },
+                Ok(None) => {},
+                Err(error) => {
+                    let error = format!("{}", error);
+                    let notification =
+                        Notification::new().autohide(false).with_type(NotificationType::Error).title(error);
+                    window.push_notification(notification, cx);
+                },
             });
         });
         self._add_from_file_task = Some(add_from_file_task);

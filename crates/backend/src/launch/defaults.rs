@@ -1,8 +1,6 @@
 use schema::{
     backend_config::BackendConfig,
-    instance::{
-        InstanceConfiguration, InstanceJvmFlagsConfiguration,
-    },
+    instance::{InstanceConfiguration, InstanceJvmFlagsConfiguration},
 };
 
 pub fn apply_global_launch_defaults(instance: &mut InstanceConfiguration, global: &BackendConfig) {

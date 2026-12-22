@@ -1,6 +1,16 @@
-use std::{borrow::Cow, ffi::{OsStr, OsString}, io::{Error, ErrorKind, Write}, path::{Path, PathBuf}, sync::Arc};
+use std::{
+    borrow::Cow,
+    ffi::{OsStr, OsString},
+    io::{Error, ErrorKind, Write},
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
-use bridge::{instance::InstanceContentSummary, notify_signal::{KeepAliveNotifySignal, KeepAliveNotifySignalHandle}, safe_path::SafePath};
+use bridge::{
+    instance::InstanceContentSummary,
+    notify_signal::{KeepAliveNotifySignal, KeepAliveNotifySignalHandle},
+    safe_path::SafePath,
+};
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use rand::RngCore;
@@ -42,7 +52,9 @@ pub fn is_single_component_path_str(path: &str) -> bool {
 pub fn is_single_component_path(path: &Path) -> bool {
     let mut components = path.components().peekable();
 
-    if let Some(first) = components.peek() && !matches!(first, std::path::Component::Normal(_)) {
+    if let Some(first) = components.peek()
+        && !matches!(first, std::path::Component::Normal(_))
+    {
         return false;
     }
 
@@ -94,7 +106,7 @@ pub enum IoOrSerializationError {
     Serialization(#[from] serde_json::Error),
 }
 
-pub(crate) fn read_json<T: for <'de> Deserialize<'de>>(path: &Path) -> Result<T, IoOrSerializationError> {
+pub(crate) fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T, IoOrSerializationError> {
     let data = std::fs::read(path)?;
     Ok(serde_json::from_slice(&data)?)
 }
@@ -156,7 +168,11 @@ pub(crate) fn pandora_aux_path(id: &Option<Arc<str>>, name: &Option<Arc<str>>, p
     Some(new_path)
 }
 
-pub(crate) fn pandora_relative_aux_path(id: &Option<Arc<str>>, name: &Option<Arc<str>>, path: &SafePath) -> Option<SafePath> {
+pub(crate) fn pandora_relative_aux_path(
+    id: &Option<Arc<str>>,
+    name: &Option<Arc<str>>,
+    path: &SafePath,
+) -> Option<SafePath> {
     let name = id.as_ref().or(name.as_ref());
 
     if let Some(name) = name {
@@ -179,7 +195,10 @@ pub(crate) fn pandora_relative_aux_path(id: &Option<Arc<str>>, name: &Option<Arc
     new_path.with_file_name(&new_filename)
 }
 
-pub(crate) fn pandora_aux_path_for_content(directories: &InstanceContentDirectories, content: &InstanceContentSummary) -> Option<PathBuf> {
+pub(crate) fn pandora_aux_path_for_content(
+    directories: &InstanceContentDirectories,
+    content: &InstanceContentSummary,
+) -> Option<PathBuf> {
     let relative = pandora_relative_aux_path_for_content(content)?;
     Some(relative.to_path(&directories.content_folders[content.content_folder]))
 }
@@ -188,11 +207,19 @@ pub(crate) fn pandora_relative_aux_path_for_content(content: &InstanceContentSum
     pandora_relative_aux_path(&content.content_summary.id, &content.content_summary.name, &content.relative_path)
 }
 
-pub(crate) fn create_content_library_path(content_library_dir: &Path, expected_hash: [u8; 20], extension: Option<&str>) -> PathBuf {
+pub(crate) fn create_content_library_path(
+    content_library_dir: &Path,
+    expected_hash: [u8; 20],
+    extension: Option<&str>,
+) -> PathBuf {
     create_content_library_path_osstrext(content_library_dir, expected_hash, extension.map(OsStr::new))
 }
 
-pub(crate) fn create_content_library_path_osstrext(content_library_dir: &Path, expected_hash: [u8; 20], extension: Option<&OsStr>) -> PathBuf {
+pub(crate) fn create_content_library_path_osstrext(
+    content_library_dir: &Path,
+    expected_hash: [u8; 20],
+    extension: Option<&OsStr>,
+) -> PathBuf {
     let hash_as_str = hex::encode(expected_hash);
 
     let hash_folder = content_library_dir.join(&hash_as_str[..2]);
@@ -213,17 +240,26 @@ pub struct FolderChanges {
 
 impl FolderChanges {
     pub fn no_changes() -> Self {
-        Self { all_dirty: false, paths: Default::default() }
+        Self {
+            all_dirty: false,
+            paths: Default::default(),
+        }
     }
 
     pub fn all_dirty() -> Self {
-        Self { all_dirty: true, paths: Default::default() }
+        Self {
+            all_dirty: true,
+            paths: Default::default(),
+        }
     }
 
     pub fn single(path: SafePath) -> Self {
         let mut paths = FxHashSet::with_capacity_and_hasher(1, Default::default());
         paths.insert(path);
-        Self { all_dirty: false, paths }
+        Self {
+            all_dirty: false,
+            paths,
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -269,7 +305,12 @@ impl FolderChanges {
     }
 }
 
-pub fn copy_content_recursive(from: &Path, to: &Path, strict: bool, progress: &dyn Fn(u64, u64)) -> std::io::Result<()> {
+pub fn copy_content_recursive(
+    from: &Path,
+    to: &Path,
+    strict: bool,
+    progress: &dyn Fn(u64, u64),
+) -> std::io::Result<()> {
     let from = from.canonicalize()?;
     if !from.is_dir() {
         return Err(ErrorKind::NotADirectory.into());
@@ -321,14 +362,13 @@ pub fn copy_content_recursive(from: &Path, to: &Path, strict: bool, progress: &d
                 let metadata = entry.metadata()?;
                 files.push((relative.to_path_buf(), path));
                 total_bytes += metadata.len();
-
             } else if file_type.is_dir() {
                 if depth >= 256 {
                     return Err(ErrorKind::QuotaExceeded.into());
                 }
 
                 directories.push(relative.to_path_buf());
-                directories_to_visit.push((path, depth+1));
+                directories_to_visit.push((path, depth + 1));
             }
         }
     }
@@ -342,26 +382,36 @@ pub fn copy_content_recursive(from: &Path, to: &Path, strict: bool, progress: &d
         let dest = to.join(relative);
         match std::fs::copy(copy_from, dest) {
             Ok(bytes) => copied_bytes += bytes,
-            Err(err) => if strict {
-                return Err(err);
+            Err(err) => {
+                if strict {
+                    return Err(err);
+                }
             },
         }
         (progress)(copied_bytes, total_bytes);
     }
     if strict && copied_bytes != total_bytes {
-        return Err(Error::new(ErrorKind::Other,
-            format!("Expected copy size did not match. Expected to copy {total_bytes} bytes, copied {copied_bytes} instead")));
+        return Err(Error::new(
+            ErrorKind::Other,
+            format!(
+                "Expected copy size did not match. Expected to copy {total_bytes} bytes, copied {copied_bytes} instead"
+            ),
+        ));
     }
     for (relative, internal) in internal_symlinks {
         let dest = to.join(relative);
         let target = to.join(internal);
-        if let Err(err) = symlink_dir_or_file(&target, &dest) && strict {
+        if let Err(err) = symlink_dir_or_file(&target, &dest)
+            && strict
+        {
             return Err(err);
         }
     }
     for (relative, target) in external_symlinks {
         let dest = to.join(relative);
-        if let Err(err) = symlink_dir_or_file(&target, &dest) && strict {
+        if let Err(err) = symlink_dir_or_file(&target, &dest)
+            && strict
+        {
             return Err(err);
         }
     }
@@ -369,14 +419,18 @@ pub fn copy_content_recursive(from: &Path, to: &Path, strict: bool, progress: &d
     for (relative, internal) in internal_junctions {
         let dest = to.join(relative);
         let target = to.join(internal);
-        if let Err(err) = junction::create(&target, &dest) && strict {
+        if let Err(err) = junction::create(&target, &dest)
+            && strict
+        {
             return Err(err);
         }
     }
     #[cfg(windows)]
     for (relative, target) in external_junctions {
         let dest = to.join(relative);
-        if let Err(err) = junction::create(&target, &dest) && strict {
+        if let Err(err) = junction::create(&target, &dest)
+            && strict
+        {
             return Err(err);
         }
     }
@@ -439,7 +493,9 @@ pub fn fastcopy(from: &Path, to: &Path, reflink: bool, mut hard_link: bool) -> s
 
 pub fn rename_with_fallback_across_devices(from: &Path, to: &Path) -> std::io::Result<()> {
     // Remove empty 'to' directory to ensure consistent behaviour across unix and windows
-    if let Err(err) = std::fs::remove_dir(to) && !matches!(err.kind(), ErrorKind::NotADirectory | ErrorKind::NotFound) {
+    if let Err(err) = std::fs::remove_dir(to)
+        && !matches!(err.kind(), ErrorKind::NotADirectory | ErrorKind::NotFound)
+    {
         return Err(err);
     }
     if let Err(err) = std::fs::rename(from, to) {
@@ -513,7 +569,7 @@ impl FileMetadata {
 impl FileMetadata {
     pub fn new(path: &Path) -> std::io::Result<Self> {
         use std::os::windows::io::AsRawHandle;
-        use windows::Win32::Storage::FileSystem::{FILE_ID_INFO, BY_HANDLE_FILE_INFORMATION};
+        use windows::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, FILE_ID_INFO};
 
         let file = std::fs::OpenOptions::new().open(path)?;
         let handle = windows::Win32::Foundation::HANDLE(file.as_raw_handle());

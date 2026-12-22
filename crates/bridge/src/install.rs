@@ -1,9 +1,15 @@
 use std::{path::PathBuf, sync::Arc};
 
-use schema::{content::{ContentInstallReason, ContentSource}, loader::Loader};
+use schema::{
+    content::{ContentInstallReason, ContentSource},
+    loader::Loader,
+};
 use ustr::Ustr;
 
-use crate::{instance::{ContentFolder, InstanceID, InstancePath}, safe_path::SafePath};
+use crate::{
+    instance::{ContentFolder, InstanceID, InstancePath},
+    safe_path::SafePath,
+};
 
 #[derive(Debug, Clone)]
 pub enum InstallTarget {
@@ -28,14 +34,14 @@ pub enum ContentInstallPath {
     InContentFolder {
         folder: Option<ContentFolder>,
         path: Option<SafePath>,
-    }
+    },
 }
 
 impl ContentInstallPath {
     pub fn automatic() -> Self {
         Self::InContentFolder {
             folder: None,
-            path: None
+            path: None,
         }
     }
 }
@@ -46,7 +52,7 @@ impl From<InstancePath> for ContentInstallPath {
             InstancePath::InDotMinecraft(safe_path) => ContentInstallPath::InDotMinecraft(safe_path),
             InstancePath::InContentFolder { folder, path } => ContentInstallPath::InContentFolder {
                 folder: Some(folder),
-                path: Some(path)
+                path: Some(path),
             },
         }
     }
@@ -79,5 +85,5 @@ pub enum ContentDownload {
     },
     File {
         path: PathBuf,
-    }
+    },
 }

@@ -253,13 +253,12 @@ pub fn open_main_window(data: &DataEntities, cx: &mut App) -> AnyWindowHandle {
             |window, cx| {
                 let launcher_root = cx.new(|cx| {
                     cx.observe_window_bounds(window, move |_, window, cx| {
-                        let origin = window.bounds().origin;
-                        let size = window.viewport_size();
+                        let new_bounds = window.inner_window_bounds().get_bounds();
                         let new_bounds = (
-                            origin.x.to_f64() as f32,
-                            origin.y.to_f64() as f32,
-                            size.width.to_f64() as f32,
-                            size.height.to_f64() as f32,
+                            new_bounds.origin.x.to_f64() as f32,
+                            new_bounds.origin.y.to_f64() as f32,
+                            new_bounds.size.width.to_f64() as f32,
+                            new_bounds.size.height.to_f64() as f32,
                         );
 
                         let old_window_bounds = InterfaceConfig::get(cx).main_window_bounds.clone();

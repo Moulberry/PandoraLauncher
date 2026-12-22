@@ -2188,6 +2188,9 @@ impl LaunchContext {
         command.arg("-Dstderr.encoding=UTF-8");
         command.arg("-Dsun.stderr.encoding=UTF-8");
 
+        // Add JVM argument to trick discord into thinking the process is Minecraft
+        command.arg("-DvanillaMcEmu=net.minecraft.client.main.Main");
+
         // This is only needed for 1.18.2 and below, but lets just add it for all versions
         if self.configuration.loader == Loader::Forge && version_info.java_version.as_ref().map_or(0, |v| v.major_version) > 8 {
             command.arg("--add-exports");

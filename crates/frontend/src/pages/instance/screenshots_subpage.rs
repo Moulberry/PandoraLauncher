@@ -23,16 +23,20 @@ pub struct InstanceScreenshotsSubpage {
     backend_handle: BackendHandle,
     screenshots_state: BridgeDataLoadState,
     screenshots_serial: AtomicOptionSerial,
-    thumbs: HashMap<Arc<Path>, Option<UniqueBytes>>,
-    thumb_queue: VecDeque<Arc<Path>>,
+    thumbs: HashMap<Arc<Path>, LoadedThumbnail>,
+    thumb_queue: VecDeque<InstanceScreenshotSummary>,
     thumb_task: Option<Task<()>>,
     search_state: Entity<InputState>,
     search_query: String,
-    viewer: Option<usize>,
-    full_path: Option<Arc<Path>>,
+    viewing_full: Option<Arc<Path>>,
     full_image: Option<UniqueBytes>,
     full_task: Option<Task<()>>,
     confirming_delete: Arc<Mutex<FxHashSet<Arc<Path>>>>,
+}
+
+struct LoadedThumbnail {
+    summary: InstanceScreenshotSummary,
+    image: Option<UniqueBytes>,
 }
 
 impl InstanceScreenshotsSubpage {
@@ -54,7 +58,7 @@ impl InstanceScreenshotsSubpage {
         cx.subscribe(&search_state, Self::on_search).detach();
 
         cx.observe(&screenshots, |this, screenshots, cx| {
-            let list = screenshots.read(cx).clone().map(|l| l.to_vec()).unwrap_or_default();
+            let list = screenshots.read(cx).clone().unwrap_or_default();
             this.queue_missing_thumbs(&list, cx);
             cx.notify();
         })
@@ -75,8 +79,7 @@ impl InstanceScreenshotsSubpage {
             thumb_task: None,
             search_state,
             search_query: String::new(),
-            viewer: None,
-            full_path: None,
+            viewing_full: None,
             full_image: None,
             full_task: None,
             confirming_delete: Default::default(),
@@ -84,7 +87,7 @@ impl InstanceScreenshotsSubpage {
 
         // The list may already be loaded (e.g. reopening the tab), in which
         // case no update arrives to trigger thumbnail loading
-        let existing = screenshots.read(cx).clone().map(|l| l.to_vec()).unwrap_or_default();
+        let existing = screenshots.read(cx).clone().unwrap_or_default();
         this.queue_missing_thumbs(&existing, cx);
 
         this
@@ -98,11 +101,13 @@ impl InstanceScreenshotsSubpage {
     }
 
     fn queue_missing_thumbs(&mut self, screenshots: &[InstanceScreenshotSummary], cx: &mut Context<Self>) {
-        self.thumbs.retain(|path, _| screenshots.iter().any(|screenshot| &screenshot.path == path));
+        let current_set = screenshots.iter().collect::<FxHashSet<_>>();
+        self.thumbs.retain(|_, loaded| current_set.contains(&loaded.summary));
+
         let mut queued = false;
         for screenshot in screenshots {
-            if !self.thumbs.contains_key(&screenshot.path) && !self.thumb_queue.contains(&screenshot.path) {
-                self.thumb_queue.push_back(screenshot.path.clone());
+            if !self.thumbs.contains_key(&screenshot.path) && !self.thumb_queue.contains(&screenshot) {
+                self.thumb_queue.push_back(screenshot.clone());
                 queued = true;
             }
         }
@@ -115,13 +120,13 @@ impl InstanceScreenshotsSubpage {
         if self.thumb_task.is_some() {
             return;
         }
-        let Some(path) = self.thumb_queue.pop_front() else {
+        let Some(summary) = self.thumb_queue.pop_front() else {
             return;
         };
 
-        let (send, recv) = tokio::sync::oneshot::channel::<(Arc<Path>, Option<UniqueBytes>)>();
+        let (send, recv) = tokio::sync::oneshot::channel::<LoadedThumbnail>();
         cx.background_executor().spawn(async move {
-            let thumb = std::fs::read(path.as_ref()).ok()
+            let image = std::fs::read(&summary.path).ok()
                 .and_then(|bytes| image::load_from_memory(&bytes).ok())
                 .map(|image| image.resize(320, 320, image::imageops::FilterType::Lanczos3))
                 .and_then(|thumb| {
@@ -129,20 +134,15 @@ impl InstanceScreenshotsSubpage {
                     thumb.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png).ok()?;
                     Some(UniqueBytes::from(buf))
                 });
-            let _ = send.send((path, thumb));
+            _ = send.send(LoadedThumbnail { summary, image });
         }).detach();
 
         self.thumb_task = Some(cx.spawn(async move |this, cx| {
-            let Ok((path, thumb)) = recv.await else {
-                let _ = this.update(cx, |this, cx| {
-                    this.thumb_task = None;
-                    this.maybe_start_thumb(cx);
-                    cx.notify();
-                });
-                return;
-            };
-            let _ = this.update(cx, |this, cx| {
-                this.thumbs.insert(path, thumb);
+            let result = recv.await;
+            _ = this.update(cx, move |this, cx| {
+                if let Ok(thumb) = result {
+                    this.thumbs.insert(thumb.summary.path.clone(), thumb);
+                }
                 this.thumb_task = None;
                 this.maybe_start_thumb(cx);
                 cx.notify();
@@ -150,12 +150,11 @@ impl InstanceScreenshotsSubpage {
         }));
     }
 
-    fn open_viewer(&mut self, index: usize, path: Arc<Path>, cx: &mut Context<Self>) {
-        self.viewer = Some(index);
-        self.full_path = Some(path.clone());
+    fn open_viewer(&mut self, path: Arc<Path>, cx: &mut Context<Self>) {
+        self.viewing_full = Some(path.clone());
         self.full_image = None;
 
-        let (send, recv) = tokio::sync::oneshot::channel::<(Arc<Path>, Option<UniqueBytes>)>();
+        let (send, recv) = tokio::sync::oneshot::channel::<Option<UniqueBytes>>();
         cx.background_executor().spawn(async move {
             // Re-encode so the render cache always gets a png
             let image = std::fs::read(path.as_ref()).ok()
@@ -165,19 +164,13 @@ impl InstanceScreenshotsSubpage {
                     image.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png).ok()?;
                     Some(UniqueBytes::from(buf))
                 });
-            let _ = send.send((path, image));
+            let _ = send.send(image);
         }).detach();
 
         self.full_task = Some(cx.spawn(async move |this, cx| {
-            let Ok((path, image)) = recv.await else {
-                let _ = this.update(cx, |this, cx| {
-                    this.full_task = None;
-                    cx.notify();
-                });
-                return;
-            };
-            let _ = this.update(cx, |this, cx| {
-                if this.full_path.as_ref() == Some(&path) {
+            let result = recv.await;
+            _ = this.update(cx, |this, cx| {
+                if let Ok(image) = result {
                     this.full_image = image;
                 }
                 this.full_task = None;
@@ -225,7 +218,7 @@ impl Render for InstanceScreenshotsSubpage {
                 .send_with_serial(MessageToBackend::RequestLoadScreenshots { id: instance_id }, &self.screenshots_serial);
         }
 
-        let all_screenshots = instance.screenshots.read(cx).clone().map(|l| l.to_vec());
+        let all_screenshots = instance.screenshots.read(cx).clone();
         let Some(all_screenshots) = all_screenshots else {
             return v_flex()
                 .size_full()
@@ -236,28 +229,24 @@ impl Render for InstanceScreenshotsSubpage {
         };
 
         let no_screenshots_at_all = all_screenshots.is_empty();
-        let screenshots: Vec<InstanceScreenshotSummary> = if self.search_query.is_empty() {
+        let screenshots = if self.search_query.is_empty() {
             all_screenshots
         } else {
-            all_screenshots.into_iter().filter(|s| s.filename.contains(&*self.search_query)).collect()
+            all_screenshots
+                .into_iter()
+                .filter(|s| s.filename.contains(&*self.search_query))
+                .cloned()
+                .collect::<Vec<_>>()
+                .into()
         };
 
-        // The viewed file can move or disappear when the list reloads,
-        // so track it by path instead of trusting the index
-        if self.viewer.is_some() {
-            let position = self.full_path.clone().and_then(|path| {
-                screenshots.iter().position(|screenshot| screenshot.path == path)
-            });
-            match position {
-                Some(index) => {
-                    self.viewer = Some(index);
-                    return self.render_viewer(&screenshots, index, cx).into_any_element();
-                },
-                None => {
-                    self.viewer = None;
-                    self.full_image = None;
-                    self.full_path = None;
-                },
+        if let Some(viewing_full) = &self.viewing_full {
+            let position = screenshots.iter().position(|screenshot| &screenshot.path == viewing_full);
+            if let Some(position) = position {
+                return self.render_viewer(&screenshots, position, cx).into_any_element();
+            } else {
+                self.viewing_full = None;
+                self.full_image = None;
             }
         }
 
@@ -280,18 +269,21 @@ impl Render for InstanceScreenshotsSubpage {
                 .into_any_element();
         }
 
-        let radius = cx.theme().radius;
-        let border = cx.theme().border;
-        let input = cx.theme().input;
-        let transparent = cx.theme().transparent;
+        let theme = cx.theme();
+        let radius = theme.radius;
+        let border = theme.border;
+        let input = theme.input;
+        let transparent = theme.transparent;
         let cards = screenshots.iter().enumerate().map(|(index, screenshot)| {
-            let thumb: AnyElement = match self.thumbs.get(&screenshot.path) {
+            let thumb: AnyElement = match self.thumbs.get(&screenshot.path).map(|loaded| &loaded.image) {
                 Some(Some(bytes)) => png_render_cache::render(bytes.clone(), cx)
                     .size_full()
-                    .object_fit(ObjectFit::Cover)
+                    .aspect_ratio(16.0 / 9.0)
+                    .object_fit(ObjectFit::Contain)
                     .into_any_element(),
                 Some(None) => gpui::img(ImageSource::Resource(Resource::Embedded("images/missing.png".into())))
                     .size_full()
+                    .aspect_ratio(16.0 / 9.0)
                     .object_fit(ObjectFit::Contain)
                     .into_any_element(),
                 None => v_flex()
@@ -304,14 +296,9 @@ impl Render for InstanceScreenshotsSubpage {
 
             let group_name: SharedString = format!("screenshot-{index}").into();
             let path = screenshot.path.clone();
-            let open_path = path.clone();
-            let folder_path = path.clone();
-            let delete_path = path.clone();
-            let copy_path = path.clone();
             let filename: SharedString = SharedString::from(screenshot.filename.clone());
-            let id = instance_id;
 
-            let is_confirming = self.confirming_delete.lock().contains(&delete_path);
+            let is_confirming = self.confirming_delete.lock().contains(&path);
 
             v_flex()
                 .id(("screenshot-card", index))
@@ -322,9 +309,12 @@ impl Render for InstanceScreenshotsSubpage {
                 .border_1()
                 .border_color(border)
                 .hover(|style| style.bg(input.mix_oklab(transparent, 0.5)))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.confirming_delete.lock().clear();
-                    this.open_viewer(index, open_path.clone(), cx);
+                .on_click(cx.listener({
+                    let path = path.clone();
+                    move |this, _, _, cx| {
+                        this.confirming_delete.lock().clear();
+                        this.open_viewer(path.clone(), cx);
+                    }
                 }))
                 .child(div()
                     .relative()
@@ -353,10 +343,12 @@ impl Render for InstanceScreenshotsSubpage {
                                 .compact()
                                 .small()
                                 .icon(PandoraIcon::FolderOpen)
-                                .on_click(move |_, window, cx| {
-                                    cx.stop_propagation();
-                                    if let Some(parent) = folder_path.parent() {
-                                        crate::open_folder(parent, window, cx);
+                                .tooltip("Show file in folder")
+                                .on_click({
+                                    let path = path.clone();
+                                    move |_, _, cx| {
+                                        cx.stop_propagation();
+                                        cx.reveal_path(&path);
                                     }
                                 }))
                             .child(Button::new(("screenshot-copy", index))
@@ -364,11 +356,15 @@ impl Render for InstanceScreenshotsSubpage {
                                 .compact()
                                 .small()
                                 .icon(PandoraIcon::Copy)
-                                .on_click(move |_, _, cx| {
-                                    cx.stop_propagation();
-                                    copy_image(&copy_path, cx);
+                                .tooltip("Copy path to clipboard")
+                                .on_click({
+                                    let path = path.clone();
+                                    move |_, _, cx| {
+                                        cx.stop_propagation();
+                                        copy_image(&path, cx);
+                                    }
                                 }))
-                            .child(self.delete_button(id, &delete_path, ("screenshot-delete", index), cx)
+                            .child(self.delete_button(instance_id, &path, ("screenshot-delete", index), cx)
                                 .compact()
                                 .small()))))
                 .child(div().w_full().px_0p5().text_xs().truncate().child(filename))
@@ -401,17 +397,14 @@ impl InstanceScreenshotsSubpage {
         let next_path = screenshots.get(index + 1).map(|screenshot| screenshot.path.clone());
         let id = self.instance.read(cx).id;
 
-        let viewer = v_flex().size_full().flex_1().min_h_0();
-
         let header = h_flex()
             .px_2()
             .pt_2()
             .gap_2()
             .items_center()
             .child(Button::new("back").icon(PandoraIcon::ArrowLeft).on_click(cx.listener(|this, _, _, cx| {
-                this.viewer = None;
+                this.viewing_full = None;
                 this.full_image = None;
-                this.full_path = None;
                 cx.notify();
             })))
             .child(div().flex_1().overflow_x_hidden().whitespace_nowrap().child(filename.clone()))
@@ -429,15 +422,11 @@ impl InstanceScreenshotsSubpage {
             .child(self.delete_button(id, &delete_path, "delete", cx));
 
         let body: AnyElement = if let Some(image) = image {
-            h_flex()
+            div()
                 .flex_1()
                 .min_h_0()
-                .size_full()
-                .p_4()
-                .items_center()
-                .justify_center()
                 .overflow_hidden()
-                .child(image.size_full().max_w_full().max_h_full().object_fit(ObjectFit::Contain))
+                .child(image.absolute().size_full().max_w_full().max_h_full().object_fit(ObjectFit::Contain))
                 .into_any_element()
         } else {
             v_flex()
@@ -452,7 +441,7 @@ impl InstanceScreenshotsSubpage {
         let footer = h_flex()
             .px_4()
             .pb_4()
-            .pt_1()
+            .pt_2()
             .gap_2()
             .items_center()
             .justify_center()
@@ -461,7 +450,7 @@ impl InstanceScreenshotsSubpage {
                 .disabled(index == 0)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(path) = prev_path.clone() {
-                        this.open_viewer(index - 1, path, cx);
+                        this.open_viewer(path, cx);
                     }
                 })))
             .child(format!("{} / {}", index + 1, screenshots.len()))
@@ -470,11 +459,11 @@ impl InstanceScreenshotsSubpage {
                 .disabled(index + 1 >= screenshots.len())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(path) = next_path.clone() {
-                        this.open_viewer(index + 1, path, cx);
+                        this.open_viewer(path, cx);
                     }
                 })));
 
-        viewer.child(header).child(body).child(footer)
+        v_flex().size_full().min_h_0().overflow_hidden().child(header).child(body).child(footer)
     }
 }
 

@@ -6,7 +6,7 @@ use anyhow::Context;
 use base64::Engine;
 use bridge::{
     instance::{
-        ContentFolder, ContentSummary, ContentUpdateContext, ContentUpdateStatus, InstanceContentID, InstanceContentSummary, InstanceID, InstancePath, InstancePlaytime, InstanceServerSummary, InstanceStatus, InstanceWorldSummary
+        ContentFolder, ContentSummary, ContentUpdateContext, ContentUpdateStatus, InstanceContentID, InstanceContentSummary, InstanceID, InstancePath, InstancePlaytime, InstanceScreenshotSummary, InstanceServerSummary, InstanceStatus, InstanceWorldSummary
     }, keep_alive::KeepAliveHandle, message::{BridgeDataLoadState, MessageToFrontend}, notify_signal::{KeepAliveNotifySignal, KeepAliveNotifySignalHandle}, safe_path::SafePath,
 };
 use command::PandoraProcess;
@@ -674,14 +674,24 @@ impl Instance {
             if !metadata.is_file() {
                 continue;
             }
-            let modified_unix_ms = metadata.modified().ok()
-                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                .map(|duration| duration.as_millis() as u64)
-                .unwrap_or(0);
+
+            let mut time = SystemTime::UNIX_EPOCH;
+            if let Ok(created) = metadata.created() {
+                time = time.max(created);
+            }
+            if let Ok(modified) = metadata.modified() {
+                time = time.max(modified);
+            }
+            let modified_unix_ms = time.duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis()
+                .min(u64::MAX as u128) as u64;
+
             screenshots.push(InstanceScreenshotSummary {
                 filename: filename.into(),
                 path: path.into(),
                 modified_unix_ms,
+                size_in_bytes: metadata.len(),
             });
         }
 

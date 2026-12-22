@@ -66,11 +66,12 @@ impl InstanceWorldSummary {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct InstanceScreenshotSummary {
     pub filename: Arc<str>,
     pub path: Arc<Path>,
     pub modified_unix_ms: u64,
+    pub size_in_bytes: u64,
 }
 
 #[derive(Debug, Clone)]

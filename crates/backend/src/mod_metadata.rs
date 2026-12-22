@@ -418,7 +418,10 @@ impl ModMetadataManager {
                 Icon::Single(icon) => Some(icon),
                 Icon::Sizes(hash_map) => {
                     const DESIRED_SIZE: usize = 64;
-                    hash_map.iter().min_by_key(|size| size.0.abs_diff(DESIRED_SIZE)).map(|e| Arc::clone(e.1))
+                    hash_map.iter()
+                        .filter_map(|(key, value)| Some((key.parse::<usize>().ok()?, value)))
+                        .min_by_key(|size| size.0.abs_diff(DESIRED_SIZE))
+                        .map(|e| Arc::clone(e.1))
                 },
             },
             None => None,

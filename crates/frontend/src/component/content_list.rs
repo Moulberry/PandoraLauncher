@@ -254,7 +254,30 @@ impl ContentListDelegate {
                         Button::new(("update", element_id))
                             .warning()
                             .icon(PandoraIcon::FileQuestionMark)
-                            .tooltip(t::instance::content::change_version::installed_manually()),
+                            .tooltip(t::instance::content::change_version::installed_manually())
+                            .on_click({
+                                let summary = summary.clone();
+                                let data = self.data.clone();
+                                cx.listener(move |this, _: &ClickEvent, window: &mut Window, cx| {
+                                    cx.stop_propagation();
+
+                                    let delegate = this.delegate_mut();
+                                    let ids = if delegate.is_selected(element_id) {
+                                        let ids = delegate
+                                            .content
+                                            .iter()
+                                            .filter_map(|summary| {
+                                                delegate.is_selected(summary.filename_hash).then_some(summary.id)
+                                            })
+                                            .collect::<Vec<_>>();
+
+                                        ids
+                                    } else {
+                                        vec![summary.id]
+                                    };
+                                    crate::modals::associate_source::open(id, ids, &data, window, cx);
+                                })
+                            }),
                     )
                 } else {
                     Some(

@@ -17,6 +17,7 @@ use rand::RngCore;
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::Deserialize;
 use sha1::{Digest, Sha1};
+use sha2::Sha512;
 use uuid::Uuid;
 
 use crate::instance::InstanceContentDirectories;
@@ -612,4 +613,65 @@ impl FileMetadata {
     pub fn number_of_links(&self) -> u64 {
         self.number_of_links as u64
     }
+}
+
+pub fn get_sha512_hash(path: &Path) -> std::io::Result<[u8; 64]> {
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha512::new();
+    let _ = std::io::copy(&mut file, &mut hasher)?;
+    Ok(hasher.finalize().try_into().expect("expected sha512 hash to be 64 bytes"))
+}
+
+pub fn get_curseforge_hash(path: &Path) -> std::io::Result<u32> {
+    let bytes = std::fs::read(path)?;
+    const M: u32 = 0x5bd1e995;
+    let length = bytes.len();
+
+    fn is_allowed_character(b: u8) -> bool {
+        b != 9 && b != 10 && b != 13 && b != 32
+    }
+
+    let mut normalized_length = 0;
+    for index in 0..length {
+        let b = bytes[index];
+        if is_allowed_character(b) {
+            normalized_length += 1;
+        }
+    }
+
+    let mut h: u32 = 1 ^ normalized_length;
+    let mut accum: u32 = 0;
+    let mut shift: u32 = 0;
+
+    for index in 0..length {
+        let b = bytes[index];
+
+        if is_allowed_character(b) {
+            accum |= (b as u32) << shift;
+            shift += 8;
+            if shift == 32 {
+                let mut k = accum;
+                k = k.wrapping_mul(M);
+                k ^= k >> 24;
+                k = k.wrapping_mul(M);
+
+                h = h.wrapping_mul(M);
+                h ^= k;
+
+                accum = 0;
+                shift = 0;
+            }
+        }
+    }
+
+    if shift > 0 {
+        h ^= accum;
+        h = h.wrapping_mul(M);
+    }
+
+    h ^= h >> 13;
+    h = h.wrapping_mul(M);
+    h ^= h >> 15;
+
+    Ok(h)
 }

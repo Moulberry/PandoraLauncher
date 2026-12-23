@@ -20,7 +20,7 @@ use schema::{
     content::{ContentInstallReason, ContentSource},
     curseforge::{
         CURSEFORGE_API_KEY, CURSEFORGE_RELATION_TYPE_REQUIRED_DEPENDENCY, CachedCurseforgeFileInfo,
-        CurseforgeGetFilesRequest, CurseforgeGetModFilesRequest, CurseforgeModLoaderType,
+        CurseforgeGetFilesRequest, CurseforgeGetModFilesRequest, CurseforgeHashAlgo, CurseforgeModLoaderType,
     },
     loader::Loader,
     modrinth::{ModrinthDependencyType, ModrinthLoader, ModrinthProjectVersionsRequest},
@@ -648,7 +648,11 @@ impl BackendState {
                     ));
                 }
 
-                let sha1 = file.hashes.iter().find(|hash| hash.algo == 1).map(|hash| &hash.value);
+                let sha1 = file
+                    .hashes
+                    .iter()
+                    .find(|hash| hash.algo == CurseforgeHashAlgo::Sha1)
+                    .map(|hash| &hash.value);
                 let size = file.file_length as usize;
 
                 let Some(url) = file.download_url.as_ref() else {
@@ -1013,7 +1017,11 @@ impl BackendState {
                 let mut manual_download_tasks = Vec::new();
 
                 for file in files.data.iter() {
-                    let sha1 = file.hashes.iter().find(|hash| hash.algo == 1).map(|hash| &hash.value);
+                    let sha1 = file
+                        .hashes
+                        .iter()
+                        .find(|hash| hash.algo == CurseforgeHashAlgo::Sha1)
+                        .map(|hash| &hash.value);
                     let Some(sha1) = sha1 else {
                         continue;
                     };

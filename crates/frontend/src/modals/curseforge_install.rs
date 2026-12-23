@@ -23,7 +23,7 @@ use schema::{
     content::{ContentInstallReason, ContentSource},
     curseforge::{
         CURSEFORGE_RELATION_TYPE_REQUIRED_DEPENDENCY, CurseforgeClassId, CurseforgeFile, CurseforgeGetModFilesRequest,
-        CurseforgeGetModFilesResult, CurseforgeHit, CurseforgeModLoaderType, CurseforgeReleaseType,
+        CurseforgeGetModFilesResult, CurseforgeHashAlgo, CurseforgeHit, CurseforgeModLoaderType, CurseforgeReleaseType,
     },
     loader::Loader,
 };
@@ -411,7 +411,11 @@ impl InstallDialog {
                         }
                     }
 
-                    let sha1 = selected_file.hashes.iter().find(|hash| hash.algo == 1).map(|hash| hash.value.clone());
+                    let sha1 = selected_file
+                        .hashes
+                        .iter()
+                        .find(|hash| hash.algo == CurseforgeHashAlgo::Sha1)
+                        .map(|hash| hash.value.clone());
 
                     let Some(sha1) = sha1 else {
                         window.push_notification(

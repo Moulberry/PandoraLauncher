@@ -26,7 +26,7 @@ use schema::{
     content::{ContentInstallReason, ContentSource},
     curseforge::{
         CurseforgeChangelogRequest, CurseforgeChangelogResult, CurseforgeFile, CurseforgeGetModFilesRequest,
-        CurseforgeGetModFilesResult, CurseforgeModLoaderType, CurseforgeReleaseType,
+        CurseforgeGetModFilesResult, CurseforgeHashAlgo, CurseforgeModLoaderType, CurseforgeReleaseType,
     },
     instance::UpdateChannel,
     loader::Loader,
@@ -198,7 +198,11 @@ fn curseforge_version_item(file: &CurseforgeFile) -> VersionItem {
         name,
         raw_name: file.file_name.to_string().into(),
         date_published: file.file_date.clone(),
-        sha1: file.hashes.iter().find(|hash| hash.algo == 1).map(|hash| hash.value.clone()),
+        sha1: file
+            .hashes
+            .iter()
+            .find(|hash| hash.algo == CurseforgeHashAlgo::Sha1)
+            .map(|hash| hash.value.clone()),
         source: VersionSource::Curseforge(file.clone()),
     }
 }
@@ -762,7 +766,11 @@ impl ChangeVersionDialog {
                                 }
                             },
                             VersionSource::Curseforge(file) => {
-                                let Some(sha1) = file.hashes.iter().find(|hash| hash.algo == 1).map(|hash| &hash.value)
+                                let Some(sha1) = file
+                                    .hashes
+                                    .iter()
+                                    .find(|hash| hash.algo == CurseforgeHashAlgo::Sha1)
+                                    .map(|hash| &hash.value)
                                 else {
                                     window.push_notification(
                                         (NotificationType::Error, t::instance::content::install::missing_sha1_hash()),

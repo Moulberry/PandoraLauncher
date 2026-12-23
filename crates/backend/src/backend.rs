@@ -36,7 +36,7 @@ use schema::{
     auxiliary::AuxiliaryContentMeta,
     backend_config::{BackendConfig, ProxyConfig, SyncTargets},
     content::{ContentInstallReason, ContentSource},
-    curseforge::{CachedCurseforgeFileInfo, CurseforgeGetFilesRequest},
+    curseforge::{CachedCurseforgeFileInfo, CurseforgeGetFilesRequest, CurseforgeHashAlgo},
     instance::InstanceConfiguration,
     loader::Loader,
     minecraft_profile::MinecraftProfileResponse,
@@ -1386,7 +1386,11 @@ impl BackendState {
 
             if let Ok(files) = files_result {
                 for file in files.data.iter() {
-                    let sha1 = file.hashes.iter().find(|hash| hash.algo == 1).map(|hash| &hash.value);
+                    let sha1 = file
+                        .hashes
+                        .iter()
+                        .find(|hash| hash.algo == CurseforgeHashAlgo::Sha1)
+                        .map(|hash| &hash.value);
                     let Some(sha1) = sha1 else {
                         continue;
                     };

@@ -7,6 +7,7 @@ use std::{
 
 use schema::{
     backend_config::{BackendConfig, ProxyConfig},
+    content::ContentSourceOrigin,
     instance::{
         InstanceConfiguration, InstanceJvmBinaryConfiguration, InstanceJvmFlagsConfiguration,
         InstanceLinuxWrapperConfiguration, InstanceMemoryConfiguration, InstanceSystemLibrariesConfiguration,
@@ -247,6 +248,11 @@ pub enum MessageToBackend {
         id: InstanceID,
         content_id: InstanceContentID,
         modal_action: ModalAction,
+    },
+    AssociateSource {
+        instance_id: InstanceID,
+        ids: Vec<InstanceContentID>,
+        origin: ContentSourceOrigin,
     },
     Sleep5s,
     ReadLog {

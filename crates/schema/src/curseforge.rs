@@ -105,6 +105,7 @@ pub struct CurseforgeFingerprintFile {
     pub file_fingerprint: u32,
     pub file_name: Arc<str>,
     pub download_url: Option<Arc<str>>,
+    pub hashes: Arc<[CurseforgeFileHash]>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -202,7 +203,34 @@ pub const CURSEFORGE_RELATION_TYPE_REQUIRED_DEPENDENCY: u32 = 3;
 #[serde(rename_all = "camelCase")]
 pub struct CurseforgeFileHash {
     pub value: Arc<str>,
-    pub algo: u32,
+    #[serde(deserialize_with = "CurseforgeHashAlgo::deserialize_from_u32")]
+    pub algo: CurseforgeHashAlgo,
+}
+
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u32)]
+pub enum CurseforgeHashAlgo {
+    #[default]
+    Unknown = 0,
+    Sha1 = 1,
+    Md5 = 2,
+}
+
+impl CurseforgeHashAlgo {
+    pub fn from_u32(value: u32) -> Self {
+        match value {
+            1 => Self::Sha1,
+            2 => Self::Md5,
+            _ => Self::Unknown,
+        }
+    }
+
+    fn deserialize_from_u32<'de, D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        Ok(Self::from_u32(u32::deserialize(deserializer)?))
+    }
 }
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]

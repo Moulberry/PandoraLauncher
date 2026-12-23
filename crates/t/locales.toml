@@ -3689,6 +3689,13 @@ ru = "Ошибка обновления мода"
 fr = "Erreur lors de la mise à jour du mod"
 it = "Errore durante l'aggiornamento del mod"
 
+[instance.content.associate_source.title_single]
+en = "Choose content source"
+[instance.content.associate_source.title_n]
+en = "Choose content source for ${count: usize} files"
+[instance.content.associate_source.warning]
+en = "Warning: You should only associate this file with a source if you're sure the file originates from there. Anyone can take a file, upload it to Modrinth/CurseForge and then publish a malicious update"
+
 [instance.content.change_version.title]
 en = "Change version of ${name: &str}"
 tr = "${name: &str} sürümünü değiştir"
@@ -3719,15 +3726,7 @@ tr = "Uyumlu sürüm bulunamadı"
 hu = "Nem található kompatibilis verzió"
 ru = "Совместимые версии не найдены"
 [instance.content.change_version.installed_manually]
-en = "Installed manually - cannot automatically update"
-tr = "Elle yüklendi - otomatik güncellenemez"
-pl = "Zainstalowano ręcznie - brak możliwości automatycznej aktualizacji"
-de = "Manuell installiert – kann nicht automatisch aktualisiert werden"
-hu = "Telepítés egyedileg - nem lehet autómatikusan frissíteni"
-sv = "Installera manuellt - kan inte automatiskt uppdatera"
-ru = "Установлено вручную - автоматическое обновление невозможно"
-fr = "Installé manuellement - ne peut pas être mis à jour automatiquement"
-it = "Installato manualmente - non può essere aggiornato automaticamente"
+en = "Installed manually. Click to associate with a content source"
 [instance.content.change_version.version]
 en = "${name: &str} (${loader: &str} ${mc_version: &str})"
 tr = "${name: &str} (${loader: &str} ${mc_version: &str})"

@@ -27,7 +27,7 @@ pub struct FabricModJson {
 #[serde(untagged)]
 pub enum Icon {
     Single(Arc<str>),
-    Sizes(HashMap<usize, Arc<str>>),
+    Sizes(HashMap<Arc<str>, Arc<str>>),
 }
 
 #[derive(Deserialize, Debug)]

@@ -9,13 +9,14 @@ use std::{
 use bridge::{
     instance::InstanceID,
     message::{ExportFormat, ExportOptions},
-    modal_action::{ModalAction, ProgressTracker, ProgressTrackerFinishType}, safe_path::SafePath,
+    modal_action::{ModalAction, ProgressTracker, ProgressTrackerFinishType},
+    safe_path::SafePath,
 };
 use once_cell::sync::Lazy;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use schema::{
     backend_config::SyncTargets,
-    curseforge::{CurseforgeFingerprintRequest, CurseforgeFingerprintResponse},
+    curseforge::{CurseforgeFingerprintRequest, CurseforgeFingerprintResponse, CurseforgeHashAlgo},
     instance::InstanceConfiguration,
     loader::Loader,
     modification::{ModrinthEnv, ModrinthModpackFileDownload},
@@ -25,15 +26,18 @@ use schema::{
     },
     mrpack::ModrinthIndexJson,
 };
-use sha1::{Digest as Sha1Digest, Sha1};
-use sha2::Sha512;
 use ustr::Ustr;
 use walkdir::WalkDir;
-use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
+use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use crate::{
-    BackendState, metadata::{
-        items::{CurseforgeFingerprintMetadataItem, FabricLoaderManifestMetadataItem, ForgeInstallerMavenMetadataItem, ModrinthProjectsMetadataItem, ModrinthVersionsFromHashesMetadataItem, NeoforgeInstallerMavenMetadataItem}, manager::MetaLoadError,
+    BackendState,
+    metadata::{
+        items::{
+            CurseforgeFingerprintMetadataItem, FabricLoaderManifestMetadataItem, ForgeInstallerMavenMetadataItem,
+            ModrinthProjectsMetadataItem, ModrinthVersionsFromHashesMetadataItem, NeoforgeInstallerMavenMetadataItem,
+        },
+        manager::MetaLoadError,
     },
 };
 
@@ -80,11 +84,23 @@ struct ExportInstanceData {
 impl ExportInstanceData {
     async fn determine_loader_version(&self, backend: &BackendState) -> Option<Ustr> {
         match self.configuration.loader {
-            Loader::Fabric => backend.meta.fetch(FabricLoaderManifestMetadataItem).await.ok()
+            Loader::Fabric => backend
+                .meta
+                .fetch(FabricLoaderManifestMetadataItem)
+                .await
+                .ok()
                 .and_then(|manifest| self.configuration.determine_fabric_loader_version(&manifest)),
-            Loader::Forge => backend.meta.fetch(ForgeInstallerMavenMetadataItem).await.ok()
+            Loader::Forge => backend
+                .meta
+                .fetch(ForgeInstallerMavenMetadataItem)
+                .await
+                .ok()
                 .and_then(|manifest| self.configuration.determine_forge_loader_version(&manifest)),
-            Loader::NeoForge => backend.meta.fetch(NeoforgeInstallerMavenMetadataItem).await.ok()
+            Loader::NeoForge => backend
+                .meta
+                .fetch(NeoforgeInstallerMavenMetadataItem)
+                .await
+                .ok()
                 .and_then(|manifest| self.configuration.determine_neoforge_loader_version(&manifest)),
             Loader::Vanilla => None,
         }
@@ -215,7 +231,15 @@ async fn export_modrinth_pack(
     let write_tracker = modal_action.push_tracker("Writing zip".into());
     write_tracker.set_total(files.len());
 
-    write_zip(output, &files, &extra_files, &exclude, Some(SafePath::new("overrides").unwrap()), modal_action, &write_tracker)?;
+    write_zip(
+        output,
+        &files,
+        &extra_files,
+        &exclude,
+        Some(SafePath::new("overrides").unwrap()),
+        modal_action,
+        &write_tracker,
+    )?;
     write_tracker.set_finished(ProgressTrackerFinishType::Normal);
     Ok(())
 }
@@ -262,7 +286,15 @@ async fn export_curseforge_pack(
     let write_tracker = modal_action.push_tracker("Writing zip".into());
     write_tracker.set_total(files.len());
 
-    write_zip(output, &files, &extra_files, &exclude, Some(SafePath::new("overrides").unwrap()), modal_action, &write_tracker)?;
+    write_zip(
+        output,
+        &files,
+        &extra_files,
+        &exclude,
+        Some(SafePath::new("overrides").unwrap()),
+        modal_action,
+        &write_tracker,
+    )?;
     write_tracker.set_finished(ProgressTrackerFinishType::Normal);
     Ok(())
 }
@@ -296,11 +328,7 @@ fn collect_files(
             continue;
         }
 
-        let rel_to_dot_minecraft = entry
-            .path()
-            .strip_prefix(dot_minecraft_path)
-            .ok()
-            .and_then(SafePath::from_std_path);
+        let rel_to_dot_minecraft = entry.path().strip_prefix(dot_minecraft_path).ok().and_then(SafePath::from_std_path);
 
         if !options.include_synced {
             if let Ok(real_path) = entry.path().canonicalize() {
@@ -498,8 +526,6 @@ async fn resolve_modrinth_files(
 
     tracker.set_total(candidates.len());
 
-    let mut buf = vec![0_u8; 128 * 1024];
-
     struct CandidateInfo {
         source: SafePath,
         sha512: Arc<str>,
@@ -511,9 +537,9 @@ async fn resolve_modrinth_files(
         check_cancel(modal_action)?;
         tracker.add_count(1);
 
-        let (_sha1_hex, sha512_hex, _size) = compute_hashes(&file.abs, modal_action, &mut buf)?;
+        let sha512 = crate::fs::get_sha512_hash(&file.abs).map_err(|err| ExportError::Other(format!("{err}")))?;
 
-        let sha512: Arc<str> = sha512_hex.into();
+        let sha512: Arc<str> = hex::encode(sha512).into();
         hashes.push(Arc::clone(&sha512));
 
         candidate_infos.push(CandidateInfo {
@@ -559,12 +585,7 @@ async fn resolve_modrinth_files(
             .await
             .map_err(|e| format!("Error resolving Modrinth projects: {}", e))?;
 
-        projects
-            .0
-            .iter()
-            .cloned()
-            .map(|p| (Arc::clone(&p.id), p))
-            .collect()
+        projects.0.iter().cloned().map(|p| (Arc::clone(&p.id), p)).collect()
     };
 
     let mut resolved = Vec::new();
@@ -576,10 +597,7 @@ async fn resolve_modrinth_files(
         };
 
         // Match the exact file for this sha512.
-        let Some(file_entry) = version
-            .files
-            .iter()
-            .find(|f| f.hashes.sha512.as_deref() == Some(info.sha512.as_ref()))
+        let Some(file_entry) = version.files.iter().find(|f| f.hashes.sha512.as_deref() == Some(info.sha512.as_ref()))
         else {
             continue;
         };
@@ -632,14 +650,19 @@ async fn resolve_curseforge_files(
 
     tracker.set_total(candidates.len());
 
-    let mut fingerprint_to_candidate: HashMap<u32, (SafePath, bool, bool)> = HashMap::new();
+    let mut fingerprint_to_candidates: FxHashMap<u32, FxHashMap<[u8; 20], (SafePath, bool, bool)>> =
+        FxHashMap::default();
     let mut fingerprints = Vec::new();
 
     for (rel, abs, enabled, is_mod) in candidates {
         check_cancel(modal_action)?;
         tracker.add_count(1);
-        let fingerprint = compute_murmur2(&abs)?;
-        fingerprint_to_candidate.insert(fingerprint, (rel, enabled, is_mod));
+        let fingerprint = crate::fs::get_curseforge_hash(&abs).map_err(|err| ExportError::Other(format!("{err}")))?;
+        let sha1 = crate::fs::get_sha1_hash(&abs).map_err(|err| ExportError::Other(format!("{err}")))?;
+        fingerprint_to_candidates
+            .entry(fingerprint)
+            .or_default()
+            .insert(sha1, (rel, enabled, is_mod));
         fingerprints.push(fingerprint);
     }
 
@@ -658,18 +681,36 @@ async fn resolve_curseforge_files(
         })?;
 
     let mut resolved = Vec::new();
-    for match_item in response.data.exact_matches.iter() {
+    for fingerprint_match in response.data.exact_matches.iter() {
         check_cancel(modal_action)?;
-        let fingerprint = match_item.file.file_fingerprint;
-        let Some((rel, enabled, is_mod)) = fingerprint_to_candidate.get(&fingerprint) else {
+
+        let file = &fingerprint_match.file;
+        let sha1 = file
+            .hashes
+            .iter()
+            .find(|hash| hash.algo == CurseforgeHashAlgo::Sha1)
+            .map(|hash| &hash.value);
+        let Some(sha1) = sha1 else {
+            continue;
+        };
+
+        let mut hash = [0_u8; 20];
+        if hex::decode_to_slice(&**sha1, &mut hash).is_err() {
+            continue;
+        }
+
+        let Some(candidates) = fingerprint_to_candidates.get_mut(&file.file_fingerprint) else {
+            continue;
+        };
+        let Some((rel, enabled, is_mod)) = candidates.remove(&hash) else {
             continue;
         };
         resolved.push(CurseforgeResolvedFile {
-            rel_path: rel.clone(),
-            project_id: match_item.file.mod_id,
-            file_id: match_item.file.id,
-            enabled: *enabled,
-            is_mod: *is_mod,
+            rel_path: rel,
+            project_id: file.mod_id,
+            file_id: file.id,
+            enabled: enabled,
+            is_mod: is_mod,
         });
     }
 
@@ -688,16 +729,24 @@ fn build_modrinth_index(
     dependencies.insert("minecraft".into(), config.minecraft_version.as_str().into());
     if let Some(loader_version) = loader_version {
         match config.loader {
-            Loader::Fabric => { dependencies.insert("fabric-loader".into(), loader_version.as_str().into()); },
-            Loader::Forge => { dependencies.insert("forge".into(), loader_version.as_str().into()); },
-            Loader::NeoForge => { dependencies.insert("neoforge".into(), loader_version.as_str().into()); },
-            _ => {}
+            Loader::Fabric => {
+                dependencies.insert("fabric-loader".into(), loader_version.as_str().into());
+            },
+            Loader::Forge => {
+                dependencies.insert("forge".into(), loader_version.as_str().into());
+            },
+            Loader::NeoForge => {
+                dependencies.insert("neoforge".into(), loader_version.as_str().into());
+            },
+            _ => {},
         }
     }
 
-    let summary = options.modrinth.summary.as_ref().and_then(|s| {
-        if s.is_empty() { None } else { Some(Arc::<str>::clone(s)) }
-    });
+    let summary = options
+        .modrinth
+        .summary
+        .as_ref()
+        .and_then(|s| if s.is_empty() { None } else { Some(Arc::<str>::clone(s)) });
 
     let files_out: Vec<ModrinthModpackFileDownload> = resolved
         .iter()
@@ -762,7 +811,7 @@ fn build_curseforge_manifest(
                 } else {
                     format!("neoforge-{}", loader_version)
                 }
-            }
+            },
             _ => String::new(),
         };
         if !loader_id.is_empty() {
@@ -868,79 +917,6 @@ fn temp_output_path(output: &Path) -> PathBuf {
     let mut temp = output.to_path_buf();
     temp.add_extension("new");
     temp
-}
-
-fn compute_hashes(path: &Path, modal_action: &ModalAction, buffer: &mut [u8]) -> Result<(String, String, u64), ExportError> {
-    let mut file = File::open(path).map_err(|e| e.to_string())?;
-    let mut sha1 = Sha1::new();
-    let mut sha512 = Sha512::new();
-    let mut size = 0_u64;
-    loop {
-        check_cancel(modal_action)?;
-        let read = file.read(buffer).map_err(|e| e.to_string())?;
-        if read == 0 {
-            break;
-        }
-        size += read as u64;
-        sha1.update(&buffer[..read]);
-        sha512.update(&buffer[..read]);
-    }
-    let sha1_hex = hex::encode(sha1.finalize());
-    let sha512_hex = hex::encode(sha512.finalize());
-    Ok((sha1_hex, sha512_hex, size))
-}
-
-fn compute_murmur2(path: &Path) -> Result<u32, String> {
-    let mut file = File::open(path).map_err(|e| e.to_string())?;
-    let mut data = Vec::new();
-    file.read_to_end(&mut data).map_err(|e| e.to_string())?;
-    Ok(murmur2_32(&data))
-}
-
-fn murmur2_32(data: &[u8]) -> u32 {
-    const M: u32 = 0x5bd1_e995;
-    const R: u32 = 24;
-
-    let len = data.len() as u32;
-    let mut h = len;
-
-    let mut i = 0;
-    while i + 4 <= data.len() {
-        let mut k = u32::from_le_bytes([data[i], data[i + 1], data[i + 2], data[i + 3]]);
-        k = k.wrapping_mul(M);
-        k ^= k >> R;
-        k = k.wrapping_mul(M);
-
-        h = h.wrapping_mul(M);
-        h ^= k;
-
-        i += 4;
-    }
-
-    match data.len() & 3 {
-        3 => {
-            h ^= (data[i + 2] as u32) << 16;
-            h ^= (data[i + 1] as u32) << 8;
-            h ^= data[i] as u32;
-            h = h.wrapping_mul(M);
-        }
-        2 => {
-            h ^= (data[i + 1] as u32) << 8;
-            h ^= data[i] as u32;
-            h = h.wrapping_mul(M);
-        }
-        1 => {
-            h ^= data[i] as u32;
-            h = h.wrapping_mul(M);
-        }
-        _ => {}
-    }
-
-    h ^= h >> 13;
-    h = h.wrapping_mul(M);
-    h ^= h >> 15;
-
-    h
 }
 
 fn is_mod_file(path: &SafePath) -> bool {

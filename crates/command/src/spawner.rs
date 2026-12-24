@@ -1,4 +1,7 @@
-use std::{io::{Error, ErrorKind}, sync::mpsc};
+use std::{
+    io::{Error, ErrorKind},
+    sync::mpsc,
+};
 
 use once_cell::sync::OnceCell;
 
@@ -38,7 +41,10 @@ fn illegal_filename_char(b: u8) -> bool {
     b < 0x1f || matches!(b, b'/' | b'?' | b'<' | b'>' | b'\\' | b':' | b'*' | b'|' | b'"')
 }
 
-pub fn spawn(command: PandoraCommand, spawn_type: SpawnType) -> tokio::sync::oneshot::Receiver<std::io::Result<PandoraChild>> {
+pub fn spawn(
+    command: PandoraCommand,
+    spawn_type: SpawnType,
+) -> tokio::sync::oneshot::Receiver<std::io::Result<PandoraChild>> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
 
     static SPAWNING_CHANNEL: OnceCell<mpsc::Sender<SpawnInfo>> = OnceCell::new();
@@ -56,7 +62,8 @@ pub fn spawn(command: PandoraCommand, spawn_type: SpawnType) -> tokio::sync::one
                 unsafe {
                     _ = windows::Win32::System::Com::CoInitializeEx(
                         None,
-                        windows::Win32::System::Com::COINIT_APARTMENTTHREADED |  windows::Win32::System::Com::COINIT_DISABLE_OLE1DDE,
+                        windows::Win32::System::Com::COINIT_APARTMENTTHREADED
+                            | windows::Win32::System::Com::COINIT_DISABLE_OLE1DDE,
                     );
                 }
 
@@ -68,12 +75,22 @@ pub fn spawn(command: PandoraCommand, spawn_type: SpawnType) -> tokio::sync::one
 
         send
     });
-    channel.send(SpawnInfo { command, spawn_type, sender }).unwrap();
+    channel
+        .send(SpawnInfo {
+            command,
+            spawn_type,
+            sender,
+        })
+        .unwrap();
 
     receiver
 }
 
-fn handle_spawn(mut command: PandoraCommand, spawn_type: SpawnType, context: &mut SpawnContext) -> std::io::Result<PandoraChild> {
+fn handle_spawn(
+    mut command: PandoraCommand,
+    spawn_type: SpawnType,
+    context: &mut SpawnContext,
+) -> std::io::Result<PandoraChild> {
     match spawn_type {
         SpawnType::Normal => {
             #[cfg(unix)]

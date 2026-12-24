@@ -1,6 +1,9 @@
 use std::{cell::RefCell, rc::Rc};
 
-use gpui::{AnyElement, AvailableSpace, ContentMask, Element, IntoElement, Pixels, SharedString, Size, TextStyle, WrappedLine, size};
+use gpui::{
+    AnyElement, AvailableSpace, ContentMask, Element, IntoElement, Pixels, SharedString, Size, TextStyle, WrappedLine,
+    size,
+};
 use gpui_component::ActiveTheme;
 
 pub struct SettingComponent {
@@ -32,7 +35,7 @@ struct ShapedState {
     title: Vec<WrappedLine>,
     description: Vec<WrappedLine>,
     line_count: usize,
-    needed_width: Pixels
+    needed_width: Pixels,
 }
 
 pub struct LayoutState {
@@ -58,20 +61,39 @@ impl LayoutState {
             }
         }
         self.shaped.get_or_insert_with(|| {
-            let title_shaped = window.text_system().shape_text(self.title.clone(), self.font_size,
-                &[self.text_style.to_run(self.title.len())], Some(label_width), None).unwrap();
+            let title_shaped = window
+                .text_system()
+                .shape_text(
+                    self.title.clone(),
+                    self.font_size,
+                    &[self.text_style.to_run(self.title.len())],
+                    Some(label_width),
+                    None,
+                )
+                .unwrap();
 
             let mut background_style = self.text_style.clone();
             background_style.color = cx.theme().muted_foreground;
-            let description_shaped = window.text_system().shape_text(self.description.clone(), self.font_size,
-                &[background_style.to_run(self.description.len())], Some(label_width), None).unwrap();
+            let description_shaped = window
+                .text_system()
+                .shape_text(
+                    self.description.clone(),
+                    self.font_size,
+                    &[background_style.to_run(self.description.len())],
+                    Some(label_width),
+                    None,
+                )
+                .unwrap();
 
             let line_count = title_shaped.iter().map(|line| line.wrap_boundaries().len() + 1).sum::<usize>()
                 + description_shaped.iter().map(|line| line.wrap_boundaries().len() + 1).sum::<usize>();
 
             let mut needed_width = label_width + self.gap_size + self.widget_size.width;
             if line_count == title_shaped.len() + description_shaped.len() {
-                let max_width = title_shaped.iter().map(|line| line.width()).max()
+                let max_width = title_shaped
+                    .iter()
+                    .map(|line| line.width())
+                    .max()
                     .max(description_shaped.iter().map(|line| line.width()).max());
                 needed_width = max_width.unwrap_or(Pixels::ZERO) + self.gap_size + self.widget_size.width;
             }
@@ -81,7 +103,7 @@ impl LayoutState {
                 title: title_shaped.into_vec(),
                 description: description_shaped.into_vec(),
                 line_count,
-                needed_width
+                needed_width,
             }
         })
     }
@@ -134,32 +156,29 @@ impl Element for SettingComponent {
         style.max_size.width = gpui::DefiniteLength::Fraction(1.0).into();
 
         let state_for_layout = state.clone();
-        let layout_id = window.request_measured_layout(
-            style,
-            move |known, available_space, window, cx| {
-                let mut layout_state = state_for_layout.borrow_mut();
+        let layout_id = window.request_measured_layout(style, move |known, available_space, window, cx| {
+            let mut layout_state = state_for_layout.borrow_mut();
 
-                let width = known.width.unwrap_or(match available_space.width {
-                    AvailableSpace::Definite(pixels) => pixels,
-                    AvailableSpace::MinContent | AvailableSpace::MaxContent => return Size::default(),
-                });
-                let label_width = (width * 0.6).ceil();
+            let width = known.width.unwrap_or(match available_space.width {
+                AvailableSpace::Definite(pixels) => pixels,
+                AvailableSpace::MinContent | AvailableSpace::MaxContent => return Size::default(),
+            });
+            let label_width = (width * 0.6).ceil();
 
-                let shaped = layout_state.get_shaped_state(window, cx, label_width);
-                let line_count = shaped.line_count;
-                let needed_width = shaped.needed_width;
+            let shaped = layout_state.get_shaped_state(window, cx, label_width);
+            let line_count = shaped.line_count;
+            let needed_width = shaped.needed_width;
 
-                let label_height = layout_state.line_height * line_count;
+            let label_height = layout_state.line_height * line_count;
 
-                let height = if width >= needed_width {
-                    label_height.max(layout_state.widget_size.height)
-                } else {
-                    label_height + layout_state.gap_size + layout_state.widget_size.height
-                };
+            let height = if width >= needed_width {
+                label_height.max(layout_state.widget_size.height)
+            } else {
+                label_height + layout_state.gap_size + layout_state.widget_size.height
+            };
 
-                size(width, height)
-            },
-        );
+            size(width, height)
+        });
 
         (layout_id, state)
     }

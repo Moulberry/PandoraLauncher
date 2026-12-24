@@ -4454,12 +4454,15 @@ hu = "Szerver IP-címek elrejtése az indítóban"
 
 [settings.files]
 en = "Files"
+hu = "Fájlok"
 
 [settings.files.root_folder]
 en = "Root Folder"
+hu = "Gyökérmappa"
 
 [settings.files.root_folder_desc]
 en = "The folder where the launcher stores all its files.\nChanging this may take a long time if there are many files to copy over"
+hu = "A mappa amibe az indító az összes fájlját tárolja.\nEnnek a megváltoztatása sokáig tarthat, ha sok fájlt kell átmásolni"
 
 [settings.appearance]
 en = "Appearance"

@@ -1783,6 +1783,10 @@ sv = "snabbspel"
 ru = "Быстрый запуск"
 fr = "Lancement rapide"
 it = "Lancio rapido"
+[instance.screenshots]
+en = "Screenshots"
+[instance.screenshots.empty]
+en = "No screenshots yet"
 [instance.quickplay.pinging]
 en = "Pinging..."
 tr = "Yoklanıyor..."
@@ -3686,6 +3690,13 @@ ru = "Ошибка обновления мода"
 fr = "Erreur lors de la mise à jour du mod"
 it = "Errore durante l'aggiornamento del mod"
 
+[instance.content.associate_source.title_single]
+en = "Choose content source"
+[instance.content.associate_source.title_n]
+en = "Choose content source for ${count: usize} files"
+[instance.content.associate_source.warning]
+en = "Warning: You should only associate this file with a source if you're sure the file originates from there. Anyone can take a file, upload it to Modrinth/CurseForge and then publish a malicious update"
+
 [instance.content.change_version.title]
 en = "Change version of ${name: &str}"
 tr = "${name: &str} sürümünü değiştir"
@@ -3716,15 +3727,7 @@ tr = "Uyumlu sürüm bulunamadı"
 hu = "Nem található kompatibilis verzió"
 ru = "Совместимые версии не найдены"
 [instance.content.change_version.installed_manually]
-en = "Installed manually - cannot automatically update"
-tr = "Elle yüklendi - otomatik güncellenemez"
-pl = "Zainstalowano ręcznie - brak możliwości automatycznej aktualizacji"
-de = "Manuell installiert – kann nicht automatisch aktualisiert werden"
-hu = "Telepítés egyedileg - nem lehet autómatikusan frissíteni"
-sv = "Installera manuellt - kan inte automatiskt uppdatera"
-ru = "Установлено вручную - автоматическое обновление невозможно"
-fr = "Installé manuellement - ne peut pas être mis à jour automatiquement"
-it = "Installato manualmente - non può essere aggiornato automaticamente"
+en = "Installed manually. Click to associate with a content source"
 [instance.content.change_version.version]
 en = "${name: &str} (${loader: &str} ${mc_version: &str})"
 tr = "${name: &str} (${loader: &str} ${mc_version: &str})"
@@ -4476,6 +4479,20 @@ sv = "Tema"
 ru = "Тема оформления"
 fr = "Thème"
 it = "Tema"
+[settings.appearance.background_image]
+en = "Background image"
+[settings.appearance.background_image_desc]
+en = "Choose an image to blend with the current theme background"
+[settings.appearance.choose_image]
+en = "Choose image"
+[settings.appearance.change_image]
+en = "Change image"
+[settings.appearance.background_opacity]
+en = "Background opacity"
+[settings.appearance.background_opacity_desc]
+en = "Adjust the opacity of the background image"
+[settings.appearance.choose_background]
+en = "Choose background image"
 [settings.appearance.theme.base_theme]
 en = "Base theme"
 tr = "Temel tema"
@@ -4874,6 +4891,20 @@ de = "Zoom: ${value: i32}%"
 hu = "Zoom: ${value: i32}%"
 ru = "Масштаб: ${value: i32}%"
 fr = "Zoom: ${value: i32}%"
+[skins.player_model.overlay.toggle]
+en = "Toggle Overlay Layers"
+[skins.player_model.overlay.head]
+en = "Head"
+[skins.player_model.overlay.body]
+en = "Body"
+[skins.player_model.overlay.right_arm]
+en = "Right Arm"
+[skins.player_model.overlay.left_arm]
+en = "Left Arm"
+[skins.player_model.overlay.right_leg]
+en = "Right Leg"
+[skins.player_model.overlay.left_leg]
+en = "Left Leg"
 [skins.add_from_file]
 en = "Add from file"
 tr = "Dosyadan ekle"

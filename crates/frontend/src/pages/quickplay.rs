@@ -3,11 +3,28 @@ use std::time::Duration;
 use bridge::{handle::BackendHandle, meta::MetadataRequest};
 use gpui::{prelude::*, *};
 use gpui_component::{
-    ActiveTheme as _, Colorize, Icon, Sizable, button::{Button, ButtonVariants}, checkbox::Checkbox, h_flex, hover_card::HoverCard, select::{Select, SelectEvent, SelectState}, v_flex
+    ActiveTheme as _, Colorize, Icon, Sizable,
+    button::{Button, ButtonVariants},
+    checkbox::Checkbox,
+    h_flex,
+    hover_card::HoverCard,
+    select::{Select, SelectEvent, SelectState},
+    v_flex,
 };
-use schema::{quickplay::QuickplayPreset, version_manifest::{MinecraftVersionManifest, MinecraftVersionType}};
+use schema::{
+    quickplay::QuickplayPreset,
+    version_manifest::{MinecraftVersionManifest, MinecraftVersionType},
+};
 
-use crate::{entity::{DataEntities, metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult, FrontendMetadataState}}, icon::PandoraIcon, interface_config::InterfaceConfig, pages::{instances_page::VersionList, page::Page}};
+use crate::{
+    entity::{
+        DataEntities,
+        metadata::{AsMetadataResult, FrontendMetadata, FrontendMetadataResult, FrontendMetadataState},
+    },
+    icon::PandoraIcon,
+    interface_config::InterfaceConfig,
+    pages::{instances_page::VersionList, page::Page},
+};
 
 pub struct QuickplayPage {
     backend_handle: BackendHandle,
@@ -24,9 +41,7 @@ impl QuickplayPage {
         let versions = FrontendMetadata::request(&data.metadata, MetadataRequest::MinecraftVersionManifest, cx);
 
         let minecraft_version_dropdown =
-            cx.new(|cx| {
-                SelectState::new(VersionList::default(), None, window, cx).searchable(true)
-            });
+            cx.new(|cx| SelectState::new(VersionList::default(), None, window, cx).searchable(true));
 
         cx.subscribe(&minecraft_version_dropdown, Self::on_minecraft_version_selected).detach();
 
@@ -41,7 +56,7 @@ impl QuickplayPage {
             latest_version: None,
             loaded_versions: false,
             error_loading_versions: None,
-            _versions_updated_subscription
+            _versions_updated_subscription,
         };
 
         this.reload_version_dropdown(window, cx);
@@ -231,17 +246,27 @@ impl RenderOnce for Preset {
         };
         let selected = InterfaceConfig::get(cx).quickplay_preset == self.0;
 
-        v_flex().id(id).h_32().w_64()
+        let theme = cx.theme();
+
+        v_flex()
+            .id(id)
+            .h_32()
+            .w_64()
             .border_1()
-            .rounded(cx.theme().radius)
-            .when_else(selected, |this| {
-                this.border_color(cx.theme().success.mix_oklab(transparent_white(), 0.4))
-                    .bg(cx.theme().tokens.success.background.opacity(0.1))
-                    .text_color(cx.theme().success)
-            }, |this| {
-                this.border_color(cx.theme().border)
-                    .hover(|style| style.bg(cx.theme().input.mix_oklab(cx.theme().transparent, 0.5)))
-            })
+            .rounded(theme.radius)
+            .when_else(
+                selected,
+                |this| {
+                    this.border_color(theme.success.mix_oklab(transparent_white(), 0.4))
+                        .bg(theme.tokens.success.background.opacity(0.1))
+                        .text_color(theme.success)
+                },
+                |this| {
+                    this.border_color(theme.input)
+                        .bg(theme.tokens.button.background)
+                        .hover(|style| style.bg(theme.tokens.button_hover.background))
+                },
+            )
             .text_xl()
             .items_center()
             .justify_center()
@@ -253,12 +278,15 @@ impl RenderOnce for Preset {
             })
             .child(Icon::new(icon).size_10())
             .child(title)
-            .child(div().absolute().right_2().top_2()
-                .child(HoverCard::new((SharedString::new_static(id), 1))
-                    .text_sm()
-                    .open_delay(Duration::default())
-                    .close_delay(Duration::default())
-                    .trigger(Icon::new(PandoraIcon::Info).size_4())
-                    .child(description)))
+            .child(
+                div().absolute().right_2().top_2().child(
+                    HoverCard::new((SharedString::new_static(id), 1))
+                        .text_sm()
+                        .open_delay(Duration::default())
+                        .close_delay(Duration::default())
+                        .trigger(Icon::new(PandoraIcon::Info).size_4())
+                        .child(description),
+                ),
+            )
     }
 }

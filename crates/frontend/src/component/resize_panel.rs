@@ -1,6 +1,9 @@
 use std::{cell::RefCell, rc::Rc};
 
-use gpui::{AnyElement, App, AvailableSpace, Bounds, ContentMask, DispatchPhase, Element, Hitbox, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Size, Style, Window, px};
+use gpui::{
+    AnyElement, App, AvailableSpace, Bounds, ContentMask, DispatchPhase, Element, Hitbox, IntoElement, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Size, Style, Window, px,
+};
 use gpui_component::ActiveTheme;
 
 const RESIZE_WIDTH: Pixels = px(1.0);
@@ -64,7 +67,6 @@ impl ResizePanel {
     }
 }
 
-
 impl IntoElement for ResizePanel {
     type Element = Self;
 
@@ -114,7 +116,9 @@ impl Element for ResizePanel {
 
         let mut state = self.state.0.borrow_mut();
         if state.drag_offset.is_none() {
-            if let Some(ratio) = state.ratio && state.snap_point != Some(state.size) {
+            if let Some(ratio) = state.ratio
+                && state.snap_point != Some(state.size)
+            {
                 let new_size = (bounds.size.width * ratio).round().clamp(state.min_size, state.max_size);
                 if state.size != new_size {
                     state.size = new_size;
@@ -127,13 +131,14 @@ impl Element for ResizePanel {
         let size = state.size.clamp(Pixels::ZERO, bounds.size.width - RESIZE_WIDTH);
         drop(state);
 
-        let left_size = Size::new(AvailableSpace::Definite(size),
-            AvailableSpace::Definite(bounds.size.height));
+        let left_size = Size::new(AvailableSpace::Definite(size), AvailableSpace::Definite(bounds.size.height));
         self.left.layout_as_root(left_size, window, cx);
         self.left.prepaint_at(bounds.origin, window, cx);
 
-        let right_size = Size::new(AvailableSpace::Definite(bounds.size.width - size - RESIZE_WIDTH),
-            AvailableSpace::Definite(bounds.size.height));
+        let right_size = Size::new(
+            AvailableSpace::Definite(bounds.size.width - size - RESIZE_WIDTH),
+            AvailableSpace::Definite(bounds.size.height),
+        );
         self.right.layout_as_root(right_size, window, cx);
         let mut right_origin = bounds.origin.clone();
         right_origin.x += size + RESIZE_WIDTH;
@@ -143,7 +148,7 @@ impl Element for ResizePanel {
         line_origin.x += size - RESIZE_PADDING;
         let line_bounds = Bounds {
             origin: line_origin,
-            size: Size::new(RESIZE_PADDING*2 + RESIZE_WIDTH, bounds.size.height),
+            size: Size::new(RESIZE_PADDING * 2 + RESIZE_WIDTH, bounds.size.height),
         };
 
         Some(window.insert_hitbox(line_bounds, gpui::HitboxBehavior::BlockMouse))
@@ -204,10 +209,7 @@ impl Element for ResizePanel {
             let line_x = line_origin.x;
             let hitbox = hitbox.clone();
             move |event: &MouseDownEvent, phase, window, _| {
-                if phase == DispatchPhase::Bubble
-                    && event.button == MouseButton::Left
-                    && hitbox.is_hovered(window)
-                {
+                if phase == DispatchPhase::Bubble && event.button == MouseButton::Left && hitbox.is_hovered(window) {
                     let mut state = state.borrow_mut();
                     state.drag_offset = Some(event.position.x - line_x);
                     state.ratio = None;
@@ -280,10 +282,10 @@ fn calculate_new_size(raw_size: Pixels, state: &mut ResizePanelStateData) -> Pix
                 return raw_size.min(state.max_size);
             }
             if raw_size < state.last_drag_raw_size && raw_size < state.min_size - SNAP_DISTANCE {
-                state.drag_deadzone = Some((raw_size, raw_size+SNAP_DISTANCE));
+                state.drag_deadzone = Some((raw_size, raw_size + SNAP_DISTANCE));
                 return snap_point;
             } else {
-                state.drag_deadzone = Some((raw_size-SNAP_DISTANCE, raw_size));
+                state.drag_deadzone = Some((raw_size - SNAP_DISTANCE, raw_size));
                 return state.min_size;
             }
         } else if snap_point > state.max_size {
@@ -291,10 +293,10 @@ fn calculate_new_size(raw_size: Pixels, state: &mut ResizePanelStateData) -> Pix
                 return raw_size.max(state.min_size);
             }
             if raw_size > state.last_drag_raw_size && raw_size > state.max_size + SNAP_DISTANCE {
-                state.drag_deadzone = Some((raw_size-SNAP_DISTANCE, raw_size));
+                state.drag_deadzone = Some((raw_size - SNAP_DISTANCE, raw_size));
                 return snap_point;
             } else {
-                state.drag_deadzone = Some((raw_size, raw_size+SNAP_DISTANCE));
+                state.drag_deadzone = Some((raw_size, raw_size + SNAP_DISTANCE));
                 return state.max_size;
             }
         }

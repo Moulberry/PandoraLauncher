@@ -1,52 +1,68 @@
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 
+use bridge::message::MessageToBackend;
 use gpui::*;
 
-use crate::{FrontendDirectories, component::path_label::PathLabel, settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage}};
+use crate::{
+    FrontendDirectories,
+    component::path_label::PathLabel,
+    settings::{SettingGroup, SettingItem, SettingItemWidget, SettingPage},
+};
 
 pub(super) fn create_page(window: &mut Window, cx: &mut App) -> SettingPage {
     SettingPage {
         title: t::settings::files,
-        groups: vec![
-            SettingGroup {
-                title: None,
-                items: vec![
-                    SettingItem {
-                        title: t::settings::files::root_folder,
-                        description: t::settings::files::root_folder_desc,
-                        widget: create_root_folder_widget(window, cx),
-                        ..Default::default()
-                    },
-                ].into(),
-                searched_items: None
-            },
-        ].into(),
-        searched_groups: None
+        groups: vec![SettingGroup {
+            title: None,
+            items: vec![SettingItem {
+                title: t::settings::files::root_folder,
+                description: t::settings::files::root_folder_desc,
+                widget: create_root_folder_widget(window, cx),
+                ..Default::default()
+            }]
+            .into(),
+            searched_items: None,
+        }]
+        .into(),
+        searched_groups: None,
     }
 }
 
 fn create_root_folder_widget(_window: &mut Window, cx: &mut App) -> SettingItemWidget {
-    let root_path = FrontendDirectories::global(cx).root_folder.clone();
-    let path_label = PathLabel::new(root_path, true);
+    let root_path = FrontendDirectories::global(cx).canonical_root_folder.clone();
+    let path_label = RefCell::new(PathLabel::new(root_path.clone(), true));
 
-    SettingItemWidget::Any(Rc::new(move |_, _| {
-        path_label.button("root-folder").on_click(|_, window, cx| {
-            let receiver = cx.prompt_for_paths(PathPromptOptions {
-                files: false,
-                directories: true,
-                multiple: false,
-                prompt: Some("Select New Root Folder".into())
-            });
+    SettingItemWidget::Any(Rc::new(move |_, cx| {
+        let mut path_label = path_label.borrow_mut();
 
-            window.spawn(cx, async move |_| {
-                let Ok(Ok(Some(result))) = receiver.await else {
-                    return;
-                };
-                let Some(path) = result.first() else {
-                    return;
-                };
-                dbg!(path);
-            }).detach();
-        }).into_any_element()
+        let root_path = FrontendDirectories::global(cx).canonical_root_folder.clone();
+        if root_path != path_label.path() {
+            *path_label = PathLabel::new(root_path.clone(), true);
+        }
+
+        path_label
+            .button("root-folder")
+            .on_click(cx.listener(move |root, _, window, cx| {
+                let receiver = cx.prompt_for_paths(PathPromptOptions {
+                    files: false,
+                    directories: true,
+                    multiple: false,
+                    prompt: Some("Select Root Folder".into()),
+                });
+
+                let handle = root.backend_handle.clone();
+                window
+                    .spawn(cx, async move |_| {
+                        let Ok(Ok(Some(path))) = receiver.await else {
+                            return;
+                        };
+                        let Some(path) = path.first() else {
+                            return;
+                        };
+                        handle.send(MessageToBackend::SetLauncherRootFolder(path.clone()));
+                    })
+                    .detach();
+            }))
+            .into_any_element()
     }))
 }

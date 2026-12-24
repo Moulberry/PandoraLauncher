@@ -1,9 +1,19 @@
 use std::sync::Arc;
 
-use bridge::{install::{ContentDownload, ContentInstallFile, ContentInstallPath}, modal_action::{ModalAction, ProgressTracker}};
+use bridge::{
+    install::{ContentDownload, ContentInstallFile, ContentInstallPath},
+    modal_action::{ModalAction, ProgressTracker},
+};
 use indexmap::{IndexMap, IndexSet};
 use rustc_hash::{FxHashMap, FxHashSet};
-use schema::{content::{ContentInstallReason, ContentSource}, loader::Loader, modrinth::{ModrinthDependencyType, ModrinthProjectVersion, ModrinthProjectVersionsRequest, ModrinthProjectVersionsResult}, quickplay::QuickplayPreset};
+use schema::{
+    content::{ContentInstallReason, ContentSource},
+    loader::Loader,
+    modrinth::{
+        ModrinthDependencyType, ModrinthProjectVersion, ModrinthProjectVersionsRequest, ModrinthProjectVersionsResult,
+    },
+    quickplay::QuickplayPreset,
+};
 use ustr::Ustr;
 
 use crate::metadata::{items::ModrinthProjectVersionsMetadataItem, manager::MetadataManager};
@@ -33,8 +43,8 @@ enum ModrinthProjectInstall {
         want: WantState,
         incompatible_versions: Arc<FxHashSet<Arc<str>>>,
         preferred_versions: Arc<FxHashSet<Arc<str>>>,
-        processing_versions: Option<Vec<ModrinthProjectVersion>>
-    }
+        processing_versions: Option<Vec<ModrinthProjectVersion>>,
+    },
 }
 
 impl ModrinthProjectInstall {
@@ -70,9 +80,9 @@ impl ModrinthProjectInstall {
             ModrinthProjectInstall::Resolved(self_version) => match other {
                 ModrinthProjectInstall::Incompatible { .. } => false,
                 ModrinthProjectInstall::Resolved(other_version) => self_version == &other_version,
-                ModrinthProjectInstall::Unresolved { incompatible_versions, .. } => {
-                    !incompatible_versions.contains(self_version)
-                },
+                ModrinthProjectInstall::Unresolved {
+                    incompatible_versions, ..
+                } => !incompatible_versions.contains(self_version),
             },
             ModrinthProjectInstall::Unresolved {
                 want: self_want,
@@ -84,7 +94,9 @@ impl ModrinthProjectInstall {
                     if *self_want == WantState::Required {
                         return false;
                     } else {
-                        *self = ModrinthProjectInstall::Incompatible { wanted: other_wanted || *self_want != WantState::Unwanted };
+                        *self = ModrinthProjectInstall::Incompatible {
+                            wanted: other_wanted || *self_want != WantState::Unwanted,
+                        };
                         true
                     }
                 },
@@ -107,7 +119,7 @@ impl ModrinthProjectInstall {
                     extend_arc(self_preferred, other_preferred);
                     remove_all_arc(self_preferred, self_incompatible.clone());
                     true
-                }
+                },
             },
         }
     }
@@ -143,13 +155,14 @@ fn remove_all_arc(one: &mut Arc<FxHashSet<Arc<str>>>, two: Arc<FxHashSet<Arc<str
 
 #[derive(Clone, Debug)]
 struct ResolutionState {
-    installs: IndexMap::<Arc<str>, ModrinthProjectInstall>,
+    installs: IndexMap<Arc<str>, ModrinthProjectInstall>,
     initial: bool,
 }
 
 impl ResolutionState {
     fn try_apply_version(&mut self, candidate: &ModrinthProjectVersion) -> bool {
-        self.installs.insert(candidate.project_id.clone(), ModrinthProjectInstall::Resolved(candidate.id.clone()));
+        self.installs
+            .insert(candidate.project_id.clone(), ModrinthProjectInstall::Resolved(candidate.id.clone()));
 
         if let Some(dependencies) = &candidate.dependencies {
             for dependent in dependencies {
@@ -225,12 +238,12 @@ struct ModSetResolver {
     tracker: ProgressTracker,
     remaining_extra_on_tracker: usize,
     original_projects: IndexSet<Arc<str>>,
-    project_versions: FxHashMap::<Arc<str>, Option<Arc<ModrinthProjectVersionsResult>>>,
-    depended_by_counts: FxHashMap::<(Arc<str>, Arc<str>), usize>,
+    project_versions: FxHashMap<Arc<str>, Option<Arc<ModrinthProjectVersionsResult>>>,
+    depended_by_counts: FxHashMap<(Arc<str>, Arc<str>), usize>,
     stack: Vec<ResolutionState>,
     minecraft_version: Ustr,
     loader: Loader,
-    meta: Arc<MetadataManager>
+    meta: Arc<MetadataManager>,
 }
 
 impl ModSetResolver {
@@ -247,7 +260,9 @@ impl ModSetResolver {
                 current.installs.sort_by_key(|_, v| !v.is_required_unresolved());
 
                 // Download any missing versions
-                let missing_versions = current.installs.iter()
+                let missing_versions = current
+                    .installs
+                    .iter()
                     .filter_map(|(k, v)| {
                         if !self.project_versions.contains_key(k) && v.is_wanted_unresolved() {
                             Some(k.clone())
@@ -268,17 +283,20 @@ impl ModSetResolver {
                     }
                     self.tracker.add_total(add_total);
 
-                    let new_project_versions = futures::future::join_all(missing_versions.iter().map(|project_id| {
-                        async {
-                            let versions = self.meta.fetch(ModrinthProjectVersionsMetadataItem(ModrinthProjectVersionsRequest {
-                                project_id: (*project_id).clone(),
-                                game_versions: Some([self.minecraft_version.into()].into()),
-                                loaders: Some(Arc::new([self.loader.as_modrinth_loader()])),
-                            })).await;
+                    let new_project_versions =
+                        futures::future::join_all(missing_versions.iter().map(|project_id| async {
+                            let versions = self
+                                .meta
+                                .fetch(ModrinthProjectVersionsMetadataItem(ModrinthProjectVersionsRequest {
+                                    project_id: (*project_id).clone(),
+                                    game_versions: Some([self.minecraft_version.into()].into()),
+                                    loaders: Some(Arc::new([self.loader.as_modrinth_loader()])),
+                                }))
+                                .await;
                             self.tracker.add_count(1);
                             versions
-                        }
-                    })).await;
+                        }))
+                        .await;
 
                     for (version, result) in missing_versions.into_iter().zip(new_project_versions.into_iter()) {
                         self.project_versions.insert(version, result.ok());
@@ -293,7 +311,8 @@ impl ModSetResolver {
                     incompatible_versions,
                     preferred_versions,
                     processing_versions,
-                } = install else {
+                } = install
+                else {
                     continue;
                 };
 
@@ -327,9 +346,7 @@ impl ModSetResolver {
                         // Find number of unresolved projects that depend on this version
                         // More dependencies = later in the vec (we pop off the end)
                         match self.depended_by_counts.entry((v.project_id.clone(), v.id.clone())) {
-                            std::collections::hash_map::Entry::Occupied(occupied_entry) => {
-                                *occupied_entry.get()
-                            },
+                            std::collections::hash_map::Entry::Occupied(occupied_entry) => *occupied_entry.get(),
                             std::collections::hash_map::Entry::Vacant(vacant_entry) => {
                                 let mut count = 0;
                                 'other_projects: for other_project in &self.original_projects {
@@ -356,7 +373,9 @@ impl ModSetResolver {
                                                 if project_id != &v.project_id {
                                                     continue;
                                                 }
-                                                if let Some(version_id) = &dependency.version_id && version_id != &v.id {
+                                                if let Some(version_id) = &dependency.version_id
+                                                    && version_id != &v.id
+                                                {
                                                     continue;
                                                 }
                                                 count += 1;
@@ -398,8 +417,15 @@ impl ModSetResolver {
                     continue 'out;
                 } else {
                     // Mark as incompatible
-                    fork.installs.insert(project.clone(), ModrinthProjectInstall::Incompatible { wanted: *want != WantState::Unwanted });
-                    *install = ModrinthProjectInstall::Incompatible { wanted: *want != WantState::Unwanted };
+                    fork.installs.insert(
+                        project.clone(),
+                        ModrinthProjectInstall::Incompatible {
+                            wanted: *want != WantState::Unwanted,
+                        },
+                    );
+                    *install = ModrinthProjectInstall::Incompatible {
+                        wanted: *want != WantState::Unwanted,
+                    };
                     continue;
                 }
             }
@@ -410,7 +436,12 @@ impl ModSetResolver {
     }
 }
 
-pub async fn resolve_installs(preset: QuickplayPreset, minecraft_version: Ustr, meta: Arc<MetadataManager>, modal_action: &ModalAction) -> Arc<[ContentInstallFile]> {
+pub async fn resolve_installs(
+    preset: QuickplayPreset,
+    minecraft_version: Ustr,
+    meta: Arc<MetadataManager>,
+    modal_action: &ModalAction,
+) -> Arc<[ContentInstallFile]> {
     let loader = loader(preset);
     if loader == Loader::Vanilla {
         return Arc::new([]);
@@ -421,12 +452,15 @@ pub async fn resolve_installs(preset: QuickplayPreset, minecraft_version: Ustr, 
     let original_projects = modrinth_projects(preset, minecraft_version);
     let original_projects: IndexSet<Arc<str>> = original_projects.iter().map(|s| Arc::from(*s)).collect();
     for project in &original_projects {
-        installs.insert(project.clone(), ModrinthProjectInstall::Unresolved {
-            want: WantState::Optional,
-            incompatible_versions: Default::default(),
-            preferred_versions: Default::default(),
-            processing_versions: None,
-        });
+        installs.insert(
+            project.clone(),
+            ModrinthProjectInstall::Unresolved {
+                want: WantState::Optional,
+                incompatible_versions: Default::default(),
+                preferred_versions: Default::default(),
+                processing_versions: None,
+            },
+        );
     }
 
     let tracker = modal_action.push_tracker("Resolving mods...".into());
@@ -439,7 +473,10 @@ pub async fn resolve_installs(preset: QuickplayPreset, minecraft_version: Ustr, 
         original_projects: original_projects.clone(),
         project_versions: Default::default(),
         depended_by_counts: Default::default(),
-        stack: vec![ResolutionState { installs, initial: true }],
+        stack: vec![ResolutionState {
+            installs,
+            initial: true,
+        }],
         minecraft_version,
         loader,
         meta,
@@ -456,8 +493,9 @@ pub async fn resolve_installs(preset: QuickplayPreset, minecraft_version: Ustr, 
         return Arc::new([]);
     };
 
-    last.installs.iter().filter_map(|(project_id, install)| {
-        match install {
+    last.installs
+        .iter()
+        .filter_map(|(project_id, install)| match install {
             ModrinthProjectInstall::Incompatible { wanted } => {
                 if *wanted {
                     log::warn!("Skipping project {}, unable to find compatible version", project_id);
@@ -470,9 +508,11 @@ pub async fn resolve_installs(preset: QuickplayPreset, minecraft_version: Ustr, 
                 download: ContentDownload::Modrinth {
                     project_id: project_id.clone(),
                     version_id: Some(version_id.clone()),
-                    install_dependencies: false
+                    install_dependencies: false,
                 },
-                content_source: ContentSource::ModrinthProject { project_id: project_id.clone() },
+                content_source: ContentSource::ModrinthProject {
+                    project_id: project_id.clone(),
+                },
                 reason: if original_projects.contains(project_id) {
                     ContentInstallReason::Modpack
                 } else {
@@ -485,8 +525,8 @@ pub async fn resolve_installs(preset: QuickplayPreset, minecraft_version: Ustr, 
                 }
                 None
             },
-        }
-    }).collect()
+        })
+        .collect()
 }
 
 pub fn modrinth_projects(preset: QuickplayPreset, _minecraft_version: Ustr) -> &'static [&'static str] {
@@ -528,7 +568,6 @@ static EXPANDED: &'static [&'static str] = &[
     "x1hIzbuY", // Fast Quit
     "ZP7xHXtw", // Remove Reloading Screen
     "alhWWxax", // Cull Fewer Leaves
-
     "YL57xq9U", // Iris
     "4das1Fjq", // Flashback
     "9eGKb6K1", // Simple Voice Chat

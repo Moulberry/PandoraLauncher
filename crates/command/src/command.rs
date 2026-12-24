@@ -1,4 +1,11 @@
-use std::{borrow::Cow, collections::BTreeMap, ffi::{OsStr, OsString}, io::{Error, ErrorKind, PipeReader, PipeWriter}, path::{Path, PathBuf}, sync::Arc};
+use std::{
+    borrow::Cow,
+    collections::BTreeMap,
+    ffi::{OsStr, OsString},
+    io::{Error, ErrorKind, PipeReader, PipeWriter},
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 #[cfg(target_os = "macos")]
 use crate::unix::unix_helpers::RawStringVec;

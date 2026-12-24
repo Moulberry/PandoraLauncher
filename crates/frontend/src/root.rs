@@ -1,21 +1,32 @@
-use std::{path::Path, sync::{Arc, atomic::AtomicBool}};
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, atomic::AtomicBool},
+};
 
 use parking_lot::Mutex;
 
 use bridge::{
     handle::BackendHandle,
     install::ContentInstall,
-    instance::{InstanceID, InstanceContentID},
+    instance::{InstanceContentID, InstanceID},
     message::{MessageToBackend, QuickPlayLaunch},
     modal_action::ModalAction,
 };
 use gpui::{prelude::*, *};
-use gpui_component::{Root, Theme, scroll::ScrollableElement, v_flex};
+use gpui_component::{ActiveTheme, Root, Theme, scroll::ScrollableElement, v_flex};
 use rustc_hash::FxHashSet;
 use schema::quickplay::QuickplayPreset;
 use ustr::Ustr;
 
-use crate::{Backwards, CloseWindow, Forwards, OpenSettings, entity::DataEntities, game_output::{GameOutput, GameOutputRoot}, interface_config::{InterfaceConfig, LiveGameOutputDisplay}, modals, pages::instance::instance_page::InstanceSubpageType, ui::{LauncherUI, PageType}};
+use crate::{
+    Backwards, CloseWindow, Forwards, OpenSettings,
+    entity::DataEntities,
+    game_output::{GameOutput, GameOutputRoot},
+    interface_config::{InterfaceConfig, LiveGameOutputDisplay},
+    modals,
+    pages::instance::instance_page::InstanceSubpageType,
+    ui::{LauncherUI, PageType},
+};
 
 pub struct LauncherRootGlobal {
     pub root: Entity<LauncherRoot>,
@@ -30,11 +41,7 @@ pub struct LauncherRoot {
 }
 
 impl LauncherRoot {
-    pub fn new(
-        data: &DataEntities,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(data: &DataEntities, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let launcher_ui = cx.new(|cx| LauncherUI::new(data, window, cx));
 
         let focus_handle = cx.focus_handle();
@@ -54,7 +61,7 @@ pub(crate) fn should_render_custom_titlebar() -> bool {
     RENDER_CUSTOM_TITLEBAR.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-pub(crate)fn set_should_render_custom_titlebar(value: bool) {
+pub(crate) fn set_should_render_custom_titlebar(value: bool) {
     RENDER_CUSTOM_TITLEBAR.store(value, std::sync::atomic::Ordering::Relaxed);
 }
 
@@ -67,13 +74,30 @@ impl Render for LauncherRoot {
                 l: 0.25,
                 a: 1.,
             };
-            return v_flex().size_full().text_color(gpui::white()).bg(purple).child(message.clone()).overflow_y_scrollbar().into_any_element();
+            return v_flex()
+                .size_full()
+                .text_color(gpui::white())
+                .bg(purple)
+                .child(message.clone())
+                .overflow_y_scrollbar()
+                .into_any_element();
         }
         if let Some(message) = &*self.data.panic_messages.panic_message.read() {
-            return v_flex().size_full().text_color(gpui::white()).bg(gpui::blue()).child(message.clone()).overflow_y_scrollbar().into_any_element();
+            return v_flex()
+                .size_full()
+                .text_color(gpui::white())
+                .bg(gpui::blue())
+                .child(message.clone())
+                .overflow_y_scrollbar()
+                .into_any_element();
         }
         if self.data.backend_handle.is_closed() {
-            return v_flex().size_full().text_color(gpui::white()).bg(gpui::red()).child(t::system::backend_shutdown()).into_any_element();
+            return v_flex()
+                .size_full()
+                .text_color(gpui::white())
+                .bg(gpui::red())
+                .child(t::system::backend_shutdown())
+                .into_any_element();
         }
 
         Theme::global_mut(cx).sheet.margin_top = Pixels::ZERO;
@@ -82,7 +106,8 @@ impl Render for LauncherRoot {
         let dialog_layer = Root::render_dialog_layer(window, cx);
         let notification_layer = Root::render_notification_layer(window, cx);
 
-        v_flex()
+        let config = InterfaceConfig::get(cx);
+        let content = v_flex()
             .size_full()
             .child(self.ui.clone())
             .children(sheet_layer)
@@ -130,15 +155,33 @@ impl Render for LauncherRoot {
                     });
                 }
             })
-            .into_any_element()
+            .into_any_element();
+
+        if let Some(path) = config.background_image.as_deref() {
+            let opacity = config.background_opacity as f32 / 100.0;
+            let image = img(ImageSource::from(PathBuf::from(path)))
+                .size_full()
+                .absolute()
+                .object_fit(ObjectFit::Cover);
+            v_flex()
+                .relative()
+                .size_full()
+                .child(image)
+                .child(
+                    v_flex()
+                        .size_full()
+                        .absolute()
+                        .bg(cx.theme().background.opacity(1.0 - opacity))
+                        .child(content),
+                )
+                .into_any_element()
+        } else {
+            content
+        }
     }
 }
 
-pub fn start_new_account_login(
-    backend_handle: &BackendHandle,
-    window: &mut Window,
-    cx: &mut App,
-) {
+pub fn start_new_account_login(backend_handle: &BackendHandle, window: &mut Window, cx: &mut App) {
     let modal_action = ModalAction::default();
 
     backend_handle.send(MessageToBackend::AddNewAccount {
@@ -226,13 +269,16 @@ pub fn start_instance(
                     });
 
                     let config = InterfaceConfig::get(cx);
-                    if matches!(config.main_page, PageType::InstancePage { .. }) && config.instance_subpage != InstanceSubpageType::LiveGameOutput {
+                    if matches!(config.main_page, PageType::InstancePage { .. })
+                        && config.instance_subpage != InstanceSubpageType::LiveGameOutput
+                    {
                         InterfaceConfig::get_mut(cx).instance_subpage = InstanceSubpageType::LiveGameOutput;
                     }
                 });
             },
         }
-    }).detach();
+    })
+    .detach();
 }
 
 pub fn start_quickplay(
@@ -286,7 +332,8 @@ pub fn start_quickplay(
             window.activate_window();
             cx.new(|cx| Root::new(game_output_root, window, cx))
         });
-    }).detach();
+    })
+    .detach();
 }
 
 pub fn start_install(
@@ -331,12 +378,7 @@ pub fn change_mod_version(
     modals::generic::show_notification(window, cx, t::instance::content::install::error().into(), modal_action);
 }
 
-pub fn start_update_check(
-    instance: InstanceID,
-    backend_handle: &BackendHandle,
-    window: &mut Window,
-    cx: &mut App,
-) {
+pub fn start_update_check(instance: InstanceID, backend_handle: &BackendHandle, window: &mut Window, cx: &mut App) {
     let modal_action = ModalAction::default();
 
     backend_handle.send(MessageToBackend::UpdateCheck {
@@ -387,7 +429,12 @@ pub fn update_mods(
         modal_action: modal_action.clone(),
     });
 
-    modals::generic::show_notification(window, cx, t::instance::content::update::download::error().into(), modal_action);
+    modals::generic::show_notification(
+        window,
+        cx,
+        t::instance::content::update::download::error().into(),
+        modal_action,
+    );
 }
 
 pub fn update_single_mod(
@@ -402,12 +449,7 @@ pub fn update_single_mod(
     update_mods(instance, [(mod_id, filename_hash)], updating, backend_handle, window, cx);
 }
 
-pub fn upload_log_file(
-    path: Arc<Path>,
-    backend_handle: &BackendHandle,
-    window: &mut Window,
-    cx: &mut App,
-) {
+pub fn upload_log_file(path: Arc<Path>, backend_handle: &BackendHandle, window: &mut Window, cx: &mut App) {
     let modal_action = ModalAction::default();
 
     backend_handle.send(MessageToBackend::UploadLogFile {
@@ -419,12 +461,7 @@ pub fn upload_log_file(
     modals::generic::show_modal(window, cx, title, t::instance::logs::upload::error().into(), modal_action);
 }
 
-pub fn switch_page(
-    page: PageType,
-    breadcrumbs: &[PageType],
-    window: &mut Window,
-    cx: &mut App,
-) {
+pub fn switch_page(page: PageType, breadcrumbs: &[PageType], window: &mut Window, cx: &mut App) {
     cx.update_global::<LauncherRootGlobal, ()>(|global, cx| {
         global.root.update(cx, |launcher_root, cx| {
             launcher_root.ui.update(cx, |ui, cx| {

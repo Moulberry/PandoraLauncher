@@ -1785,8 +1785,10 @@ fr = "Lancement rapide"
 it = "Lancio rapido"
 [instance.screenshots]
 en = "Screenshots"
+hu = "Képernyőképek"
 [instance.screenshots.empty]
 en = "No screenshots yet"
+hu = "Még nincsenek képek"
 [instance.quickplay.pinging]
 en = "Pinging..."
 tr = "Yoklanıyor..."
@@ -3692,10 +3694,13 @@ it = "Errore durante l'aggiornamento del mod"
 
 [instance.content.associate_source.title_single]
 en = "Choose content source"
+hu = "Tartalom forrásának kiválasztása"
 [instance.content.associate_source.title_n]
 en = "Choose content source for ${count: usize} files"
+hu = "Tartalom forrásának kiválasztása ${count: usize} fájlhoz"
 [instance.content.associate_source.warning]
 en = "Warning: You should only associate this file with a source if you're sure the file originates from there. Anyone can take a file, upload it to Modrinth/CurseForge and then publish a malicious update"
+hu = "Figyelem: Csak akkor válassz forrást a fájlhoz, hogyha biztos vagy benne, hogy honnan származik eredetileg. Bárki feltöltheti a fájlt a Modrinth-ra vagy CursForge-ra, majd kiküldhet egy rossz indulatú frissítést"
 
 [instance.content.change_version.title]
 en = "Change version of ${name: &str}"
@@ -3728,6 +3733,7 @@ hu = "Nem található kompatibilis verzió"
 ru = "Совместимые версии не найдены"
 [instance.content.change_version.installed_manually]
 en = "Installed manually. Click to associate with a content source"
+hu = "Egyedileg telepítve. Kattints a forrás hozzárendeléséhez"
 [instance.content.change_version.version]
 en = "${name: &str} (${loader: &str} ${mc_version: &str})"
 tr = "${name: &str} (${loader: &str} ${mc_version: &str})"
@@ -4484,18 +4490,25 @@ fr = "Thème"
 it = "Tema"
 [settings.appearance.background_image]
 en = "Background image"
+hu = "Háttérkép"
 [settings.appearance.background_image_desc]
 en = "Choose an image to blend with the current theme background"
+hu = "Válassz egy képet, amit a jelenlegi téma háttérszínnel keveredjen"
 [settings.appearance.choose_image]
 en = "Choose image"
+hu = "Kép kiválasztása"
 [settings.appearance.change_image]
 en = "Change image"
+hu = "Kép váltása"
 [settings.appearance.background_opacity]
 en = "Background opacity"
+hu = "Háttér átlátszóság"
 [settings.appearance.background_opacity_desc]
 en = "Adjust the opacity of the background image"
+hu = "A háttér átlátszóságának beállítása"
 [settings.appearance.choose_background]
 en = "Choose background image"
+hu = "Háttér kiválasztása"
 [settings.appearance.theme.base_theme]
 en = "Base theme"
 tr = "Temel tema"
@@ -4588,6 +4601,7 @@ ru = "Закрывать все остальные окна при закрыт�
 hu = "Minden másik ablak bezárása a fő Pandora Launcher ablak bezárásakor"
 [settings.appearance.sidebar]
 en = "Sidebar"
+hu = "Oldalsáv"
 [settings.appearance.sidebar.show_sidebar_icons]
 en = "Show sidebar icons"
 hu = "Oldalsáv ikonok mutatása"
@@ -4896,18 +4910,25 @@ ru = "Масштаб: ${value: i32}%"
 fr = "Zoom: ${value: i32}%"
 [skins.player_model.overlay.toggle]
 en = "Toggle Overlay Layers"
+hu = "Kinézet rétegek láthatósága"
 [skins.player_model.overlay.head]
 en = "Head"
+hu = "Fej"
 [skins.player_model.overlay.body]
 en = "Body"
+hu = "Test"
 [skins.player_model.overlay.right_arm]
 en = "Right Arm"
+hu = "Jobb kéz"
 [skins.player_model.overlay.left_arm]
 en = "Left Arm"
+hu = "Bal kéz"
 [skins.player_model.overlay.right_leg]
 en = "Right Leg"
+hu = "Jobb láb"
 [skins.player_model.overlay.left_leg]
 en = "Left Leg"
+hu = "Bal láb"
 [skins.add_from_file]
 en = "Add from file"
 tr = "Dosyadan ekle"
